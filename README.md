@@ -1,0 +1,151 @@
+# PyRattle
+
+**Rattle-style formal verification for Python, powered by [AnTT](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt), the proof checker behind Anthropic’s [Rattle](https://github.com/anthropics/rattle).**
+
+Check Python contracts before deployment. PyRattle combines Pydantic, ty and Ruff with machine-checked proofs and JSON diagnostics for developers and AI agents. Use `uv` or `uvx` on **macOS (Apple Silicon) and Linux**. No Bazel or Linux VM is required on macOS.
+
+[Platform status](#platforms-and-size) · [Quickstart](#try-it) · [Agent guide](AGENTS.md)
+
+## Can a webhook fire before commit?
+
+Save this as `checkout.py`. The adapter exposes one integer, `tx_open`, as a model of its transaction state.
+
+```python
+from typing import Annotated, Protocol
+from pydantic import BaseModel, ConfigDict, Field
+from pyrattle_verify import ensures, requires, verified
+
+class Order(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True)
+    amount: Annotated[int, Field(gt=0)]
+
+class Receipt(BaseModel):
+    amount: int = Field(gt=0)
+
+class Port(Protocol):
+    tx_open: int
+
+    @requires(lambda self: self.tx_open == 1)
+    @ensures(lambda self: self.tx_open == 0)
+    def commit(self) -> None: ...
+
+    @requires(lambda self, amount: self.tx_open == 0 and amount > 0)
+    @ensures(lambda self: self.tx_open == 0)
+    def notify(self, amount: int) -> None: ...
+
+@verified
+@requires(lambda db: db.tx_open == 1)
+@ensures(lambda db, order, result: db.tx_open == 0 and result.amount == order.amount)
+def settle(db: Port, order: Order) -> Receipt:
+    db.commit()
+    db.notify(order.amount)
+    return Receipt(amount=order.amount)
+```
+
+The CLI reads the module without importing it. For every valid order and initially open transaction, AnTT checks that the client meets both method preconditions, leaves the transaction closed and returns a positive receipt for exactly the order amount. **Delete `db.commit()`** and the proof fails at the notification boundary. The direct checker reports `unknown` with diagnostic `wp_obligation`.
+
+This is a conditional guarantee. The integer is *ghost state*, an observable projection supplied by the adapter. The proof assumes that it reflects the database and that each method honors its contract on normal return. **Zero holes and zero added axioms** describe the checked proof. The adapter contracts remain explicit hypotheses. See the [full settlement example](examples/framework_boundaries.py) and [trust boundary](docs/threat-model.md#protocol-adapters).
+
+## Try it
+
+With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
+
+```sh
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.0-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+```
+
+For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
+
+```sh
+uv sync --locked --python 3.14
+rustup toolchain install 1.97.1 --profile minimal
+./scripts/setup-antt.sh
+uv run --no-sync pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uv run --no-sync pyrattle check --wp-only --json --z3 off
+uv build --wheel
+```
+
+To try the example above, replace the example path with `checkout.py`. See [wheel installation and replay](docs/wheel-check.md) for an isolated environment.
+
+### Choose the boundary
+
+| When | What runs |
+|---|---|
+| Before startup | `pyrattle check` runs strict ty, isolated Ruff, Python lowering and AnTT. The default mode retains additional path proofs and source comparisons where available. |
+| While editing | `--wp-only` sends the program directly to the weakest-precondition (WP) checker. Read `diagnostics` and `wp_checked` in the JSON report. |
+| At import | Outermost `@verified` triggers module verification and enforces the supported runtime boundary. Deploy the verification tools if you keep it. |
+| At call time | Plain `@requires` and `@ensures` check concrete values and raise `ContractError`. A CI-only setup can ship these predicates without the proof toolchain. Preserve any type, validation and alias assumptions at the application boundary. |
+
+For project checks, select the code you intend to verify. This repository lists its 37 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
+
+```toml
+[tool.pyrattle]
+include = ["app/rules/**/*.py"]
+strict = true
+wp_only = false
+```
+
+Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
+
+## Rattle and PyRattle
+
+### 1. Shared proof concepts
+
+Both systems use AnTT. Each proves statements about its own intermediate representation. The rows describe corresponding proof obligations. No equivalence theorem connects the two languages.
+
+| Property | Rattle | PyRattle |
+|---|---|---|
+| Contracts and invariants | MIR obligations at calls and returns, representation invariants | [Preconditions and postconditions](examples/balance.py), [field bounds and model constructors](examples/pydantic_models.py) |
+| Progress | Loop invariants and decreasing measures | [Inductive loops](examples/nested.py) and [total direct recursion](examples/recursion.py) over a natural rank |
+| Sequences and aliases | Ownership, borrowing and sequence models | [Arbitrary-length integer lists](examples/quantifiers.py), heap updates through aliases, checked indices and quantified `all(...)` |
+| Arithmetic and absence | Typed integers and options | Mathematical integers, [floor division and remainder](examples/arithmetic_divmod.py) with a proved positive divisor, `int \| None` |
+| State transitions | Ghost fields and contracts on effects | [Protocol clients](examples/framework_boundaries.py) proved under explicit adapter assumptions |
+
+### 2. Where Python needs help
+
+| Gap | What PyRattle checks |
+|---|---|
+| Dynamic types and unchecked escapes | Strict ty plus a closed AST reject unsupported annotations, `Any`, casts and dynamic dispatch outside the modeled subset. |
+| Hidden effects | Ruff and frontend checks reject mutable defaults, `exec`, `eval`, global or nonlocal writes, star imports and bare exception handlers. |
+| Coercion, aliasing and rebinding | Strict Pydantic validation supplies schema assumptions. `@verified` checks exact supported types, rejects [shared mutable arguments](examples/safety_shield.py) such as `f(x, x)` and pins checked callees. |
+| Vacuous or weak contracts | The checker screens for `contradictory_requires`. Mutation audits look for behavior changes that survive the specification. Optional Z3 helps find witnesses. Only AnTT can accept a proof. |
+
+### 3. Where Rattle goes further
+
+Rattle has a [verified optimizing backend](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/refinement/README.md) targeting a model of x86-64 and Linux. Its scope includes O3 compilation, Polonius-style borrowing, unsafe code, raw pointers, SIMD, floating point, async operations and locks. PyRattle trusts CPython and the Python AST-to-IR translation. It makes no machine-code guarantee. [Threat model](docs/threat-model.md)
+
+The [parity matrix](docs/parity.md) covers 21 scenarios. The Rattle reference machine and CPython agreed on 1,265 observations across 18 of them. Three vector cases have separate Python checks. The comparison did **not** run the upstream verifier through Bazel. [Raw results](docs/parity.json)
+
+### 4. Where Python is convenient
+
+Developers and agents write ordinary typed Python. Keep FastAPI handlers, SQLAlchemy sessions, HTTP clients and Mini workflows in adapters. Verify the decisions and call order against [small typed interfaces](skills/pyrattle/references/frameworks.md). No framework dependency is required by the core. Framework internals, retries and rollback remain outside the proof.
+
+## Platforms and size
+
+| Target | Evidence |
+|---|---|
+| macOS arm64 | Native CPython 3.14 verification and isolated wheel smoke tested locally. |
+| Linux x86-64 | An earlier wheel passed a smaller suite under QEMU. The [CI workflow](.github/workflows/ci.yml) targets a hosted x86-64 runner for the full suite. |
+| Linux arm64 | Native CI target. A passing run on that architecture is required before claiming validation. |
+
+The `pyrattle-verify` wheel is about **193 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
+
+The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#bootstrapping) specifies x86-64 Linux and Bazel and reports a four-to-six-hour compiler bootstrap on 12 cores with 32 GiB of RAM. PyRattle loads AnTT in process. It does not bootstrap the Rattle compiler.
+
+## Reproduce the proofs
+
+The acceptance gate checks **96 of 96 functions in 37 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **448 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
+
+```sh
+out=$(mktemp -d)
+PYTHONHASHSEED=11 PYRATTLE_WP_BUNDLE="$out/wp-all.antt" ./scripts/check-certificates.sh
+PYTHONHASHSEED=73 PYRATTLE_WP_BUNDLE="$out/repeat.antt" ./scripts/check-certificates.sh
+cmp "$out/wp-all.antt" "$out/repeat.antt"
+uv run --no-sync python -m scripts.rattle_port.parity --check
+```
+
+The counts measure this example suite. See [IR rules](docs/ir-rules.md), [Python semantics](docs/python-semantics.md), [additional path proofs](docs/ir-certificates.md) and the [roadmap](ROADMAP.md) for what each check establishes.
+
+## License
+
+[Apache-2.0](LICENSE). PyRattle is an independent research project. The [notice](NOTICE) identifies the pinned Anthropic Rattle and AnTT sources and modifications.

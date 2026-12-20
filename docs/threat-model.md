@@ -1,0 +1,115 @@
+# PyRattle threat model
+
+## What a successful check means
+
+A proof describes a function in the [emitted Python IR](ir-rules.md).
+For `wp_checked`, the main AnTT kernel checks that the program meets its
+postcondition under the stated input assumptions. The WP includes the
+safety and progress obligations of the operations actually encoded. An
+`ir_checked` entry can also come from a whole-function path certificate.
+Use the default whole-function gate, inspect the names and keep the emitted
+artifact with the source that produced it. A path-only report can leave
+functions uncovered.
+
+A contract may be too weak. For example, proving that a price is nonnegative
+allows an implementation which always returns zero. A passing test grid
+can expose some translation errors but cannot establish equivalence on all
+inputs. The independent source checks cover only the expressions and stack
+transitions listed in the report. The [Rattle threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md)
+describes different stages, including a machine model. PyRattle makes no
+claim about generated machine code.
+
+## Trusted components
+
+| Component | What we rely on |
+|---|---|
+| Source and toolchain | The files, Python interpreter, packages, import paths, native binding and tools belong to the intended build and remain unchanged during verification and use. |
+| ty | Checks the module and separately typed contract lambdas. The checker rejects ty directives and ignores type-ignore comments. Static types alone do not enforce input values. |
+| Ruff | Every check runs the [isolated Ruff gate](../src/pyrattle_verify/shield.py) with suppression comments disabled. A missing binary or unreadable verdict blocks success. The selected rules reject mutable defaults, exec/eval, globals, star imports, bare or silent exception handlers and blanket type ignores. Ruff uses E722 for bare except (formerly B001). AST checks also reject nonlocal, Any and cast. These checks target specific Python hazards and provide no general purity proof. |
+| Python frontend | Parsing, name resolution, schema extraction, lowering, arithmetic and heap representations, effect analysis, domain checks, and encoding the intended premises and conclusions are trusted. A translation bug can lead to a proof of a different program. |
+| AnTT | The main kernel, mounted libraries, native natural arithmetic, PyO3 bridge and report checks are trusted. The [acceptance gate](../src/pyrattle_verify/backend.py) requires every expected goal to be kernel checked, without holes, axioms or assumed dependencies. Optional Z3 helps search for witnesses. It cannot certify a successful WP proof. |
+| Pydantic and CPython | We assume normal execution of the checked source, standard builtins and decorators, exact primitive types and Pydantic v2 validation consistent with the recognized schema. |
+
+## Runtime boundary
+
+The static CLI reads the source without importing it. Importing the module
+executes ordinary Python. The outermost `@verified` decorator checks the
+whole source at decoration time and caches successful analysis by source
+text in this process. It uses the function's qualified name and first line
+to find its signature. This assumes the loaded code matches that source.
+
+Each wrapper keeps its own expected references to reachable module functions,
+model classes, supported builtins and markers. It compares identities at
+entry, before calling application code. Replacing a helper, including a
+transitive dependency, deleting it, or shadowing a referenced builtin raises
+`VerificationError`. Self calls refer to the verified wrapper. Define other
+callees before decorating an entry point so their identities are available.
+The static CLI can order forward declarations independently.
+
+The wrapper checks the declared primitive and container domains. It enforces
+recognized Annotated bounds on entry and on normal return. Two mutable
+parameters must never reference the same object. The outer wrapper checks
+identity before any application mutation. This justifies separate heap cells
+for exact lists and dictionaries of integers. Internal aliases still refer
+to the same cell. Calling the unwrapped function bypasses this boundary.
+Plain Python annotations alone enforce no runtime constraints.
+
+For model
+inputs it requires the exact class, builds a fresh field mapping and invokes
+strict validation even for instances made with `model_construct`. Invalid
+inputs may raise `TypeError`, `ValidationError` or `ContractError`. A valid
+[model constructor](../examples/pydantic_models.py) must establish each
+declared integer bound and recognized after-validator guard before returning.
+That result relies on Pydantic implementing the declared schema. The
+proof does not cover malformed external data, arbitrary validators or the
+implementation of JSON parsing. A frozen model can still hold a mutable list.
+Model list fields are read-only during a verified call.
+
+## Protocol adapters
+
+A [Protocol client](ir-rules.md#protocol-clients) proves a conditional
+statement. The adapter must satisfy every method contract on normal return.
+Those contracts are explicit quantified hypotheses of the AnTT theorem.
+A clean kernel report rules out undeclared axioms and holes. It does not
+establish that any particular implementation satisfies the hypotheses,
+or that a set of adapter contracts is realizable. Review these assumptions
+and exercise adapters against actual services separately.
+
+At runtime, `@verified` wraps the supplied object for the duration of the
+call. It reads the declared integer projection, saves per-method snapshots,
+checks preconditions before dispatch, and checks results and postconditions
+after return. The model assumes stable field reads, no concurrent writes
+and accurate projections. A reported `tx_open == 0` has to agree with the
+actual transaction state. An adapter that performs an unreported effect
+can violate the intended policy. Detecting a bad return cannot undo a
+debit or an HTTP request. Exceptions, cancellation, retry behavior and
+transaction rollback require separate handling.
+
+## Sibling modules
+
+The [file resolver](../src/pyrattle_verify/linking.py) accepts named
+one-hop relative imports from ordinary sibling files. It rechecks the
+sibling source with ty and Ruff, then includes each selected leaf definition
+in the caller proof. At decoration time the runtime checks the supplied
+function against the verified origin, name and source text. Later calls
+use the same identity check as local helpers. The Python package loader,
+file identities and correspondence between inspected source and running
+code remain trusted.
+
+## Exclusions
+
+The frontend rejects global and nonlocal declarations, local or star imports,
+dynamic execution, calls through function aliases or untyped parameters, and
+custom model properties and attribute hooks. The supported validators only
+raise a literal `ValueError` on a failed integer comparison and return self.
+See [boundary tests](../tests/test_pydantic_boundary_wp.py).
+
+This is a correctness checker for cooperative code. It supplies no isolation
+from hostile Python or native code. In-place changes to code objects,
+closures, class methods or validation internals can preserve object identity.
+Patching during a call, stale bytecode, changes before decoration, import
+hooks, tracing, bypassing wrappers, concurrent mutation, C extensions and
+ctypes are outside the guarantee. Use a separate isolation boundary for
+untrusted code. Mathematical termination assumes sufficient resources.
+Memory limits, CPython stack limits, asynchronous exceptions and external
+services are outside the model.

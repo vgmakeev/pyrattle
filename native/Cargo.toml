@@ -1,0 +1,22 @@
+[package]
+name = "pyrattle-antt"
+version = "0.1.0"
+license = "Apache-2.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "_pyrattle_antt"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = {version = "=0.27.2", features = ["extension-module", "abi3-py312"]}
+antt-elab = {path = "../reference/rattle/antt/crates/antt-elab"}
+antt-native = {path = "../reference/rattle/antt/crates/antt-native"}
+antt-terms = {path = "../reference/rattle/antt/crates/antt-terms"}
+serde_json = "1.0.150"
+
+[profile.release]
+overflow-checks = true
+opt-level = 2
+debug = 0

@@ -1,0 +1,19 @@
+PyRattle
+
+PyRattle includes modified translations of Rattle proof-generation and
+dependency-ordering code. The optional pyrattle-antt extension links AnTT,
+uses Rattle compiler facade code and bundles AnTT libraries.
+
+Rattle
+Copyright 2026 Anthropic PBC
+
+This product includes software developed at Anthropic PBC.
+
+Upstream Rattle and AnTT sources
+https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56
+
+PyRattle modifications are identified in the translated source files.
+The verifier package contains RATTLE_LICENSE and RATTLE_NOTICE. The native
+package contains ANTT_LICENSE, ANTT_NOTICE.md, ANTT_RATTLE_LICENSE and
+ANTT_RATTLE_NOTICE. See the upstream NOTICE, rattle/NOTICE and antt/NOTICE.md
+at the revision above for third-party credits and applicable notices.

@@ -1,0 +1,86 @@
+# Auditing Python contracts
+
+Run `pyrattle audit` on a checked module or a project directory. It uses the same discovery rules as `check`. It reads Python source and never imports or executes the application. The target files are unchanged. One invocation may run ty, Ruff and AnTT many times for mutations and proposed contract changes.
+
+```sh
+uv run pyrattle audit examples/pricing.py --z3 off
+uv run pyrattle audit examples/shipping.py --max-mutants 32 --json --z3 off
+```
+
+## What the result means
+
+The `baseline` field records strict verification of the original module. If it fails, the original outcome is returned without mutation testing. Inspect `baseline.warnings` for one-way decisions and impossible acceptance conditions. The `assumptions` list includes the trusted translation to IR, the proof checker and any reported validation assumptions.
+
+In JSON, `diagnostics` includes the function, location and hint for each
+weak or unresolved mutation. A `weak_spec` entry carries the distinguishing
+inputs, original result and mutant result under `counterexample`. Direct
+WP functions can lack symbolic return paths. An unresolved comparison or a
+failed proof without a concrete witness yields `audit_incomplete`.
+
+The proof control replays the complete artifact in a fresh AnTT project. It substitutes an integer for the final proof and separately appends a theorem claiming x < x. Each rejection must identify the altered goal. The auditor uses the same kernel for replay, so correlated defects can still escape. A timeout or missing diagnostic makes this control inconclusive.
+
+The auditor then changes one part of one function body at a time and rechecks the whole module. It can modify comparisons, arithmetic, negation, integer literals, short-circuit operations, branch decisions, loop jumps, argument order, adjacent assignments and return values. Preconditions, postconditions, assertions, loop invariants and measures stay intact. The default limit is 12 edits per function. Increase it with `--max-mutants`. A truncated run is marked in the report.
+
+| Mutation outcome | Evidence |
+|---|---|
+| `detected` | The changed module produced a concrete contract failure. Inspect the failing function and obligation, which can belong to a caller. |
+| `weak_spec` | Both modules passed strict verification. The same admissible input produces different modeled return values. Both behaviors satisfy the written contracts. Decide which behavior the specification should require. |
+| `unsupported` | The changed program did not pass the type or verification frontend, or lacked a certificate. This is separate from detecting a contract violation. |
+| `inconclusive` | No distinguishing return was found within the search budget, the input encodings differ, or the analysis has only an abstract state. Equivalence remains open. |
+
+The search checks up to 64 pairs of different symbolic return expressions per mutation. It conjoins both path conditions and both input domains, asks for unequal results, then replays the candidate against the expression trees. It excludes paths with abstract call results or loop-head symbols. Z3 is optional. Without it the search uses small integers and neighbors of constants. A mutation affecting only side effects can escape this comparison. Inputs listed in `inputs_not_in_postconditions` are syntactically absent from explicit postconditions. They may be irrelevant by design or constrained elsewhere.
+
+## Reviewing stronger contracts
+
+When an edit exposes a `weak_spec`, look for `functions[].suggestion` in the JSON report. For example, the original discount range admits a version that ignores the agreed percentage. The auditor can propose these additional decorators before the function definition.
+
+```python
+@ensures(lambda percent, expected, result: not (percent != expected) or result == 0)
+@ensures(lambda percent, expected, result: not (percent >= 0 and percent <= 100 and percent == expected) or result == percent)
+```
+
+The first condition requires a zero discount on disagreement. The second requires an agreed percentage in range to be returned unchanged. Neither condition specifies the exact behavior for an agreed percentage outside the range. Review that case separately. An implementation error could itself be encoded in a proposed rule. Check it against the business requirements before accepting it.
+
+For plain integer functions the auditor builds equations from symbolic return paths. It uses distinguishing inputs to rank rules, tries dropping redundant guards, then selects up to eight rules covering different examples. It considers at most 24 concrete paths per function and skips long expressions or guards with more than eight comparisons. Abstract call results and induction variables are outside this search. A conditional postcondition has the form `not (input_comparisons) or result_comparison`. Input comparisons can be joined with `and`. The whole-function certificate binds the guard premises for this postcondition only. A plain integer caller can use a conditional guarantee when every normalized input comparison already occurs among the facts at that call. Each guard must have a proof in the whole-function certificate.
+
+For a one-way boolean decision the auditor tries replacing `not result or conditions` with `result == (conditions)`. This adds a requirement to accept all matching inputs. The original implementation must already satisfy both directions.
+
+A proposal has status `proven` only after the complete original module with the proposed decorators passes strict verification and at least one previously accepted mutation fails a new obligation with a concrete counterexample. Each function's proposal is checked independently. The report uses one-based source lines and indices.
+
+| Field | Meaning |
+|---|---|
+| `insert_before_line` or `replace_lines` | Where to insert the decorators or which inclusive line range to replace. |
+| `decorators` | The proposed set of Python decorators, in order. |
+| `covered` and `total` | Confirmed rejections and total witnessed weak mutations for that function in this run. |
+| `rejected_mutations` | Each entry identifies the mutation and failing decorator by index, plus the modeled inputs and changed result. The counterexample can differ from the original witness. |
+| `review_required` | The developer decides whether the inferred behavior is intended. |
+
+`skipped` and `inconclusive` carry a reason. The CLI never writes suggestions to source files. Proposals leave the original counts and exit code unchanged. After review, rerun `check` and `audit` on the combined changes. Even full detection of the generated mutations leaves other changes untested.
+
+## Reading the exit code
+
+| Code | Meaning |
+|---|---|
+| 0 | `no_findings` means all generated changes were detected with no truncation or unresolved edits. The finite mutation set gives no guarantee of specification completeness. |
+| 1 | A witnessed `weak_spec`, a failed baseline (`disproven` or `inconsistent`), or `unsound` if an invalid proof control was accepted. |
+| 2 | Incomplete audit, unknown result, unsupported source, no candidates or no discovered modules. |
+
+Directory results keep all module reports, unmarked files and exclusions. A confirmed finding takes priority over an incomplete result. Inspect all counts even when a weakness is already known. Both `--paths-only` and `--emit` are unavailable in audit mode.
+
+## Reproduce the example audit
+
+```sh
+mkdir -p dist/audit/fixtures
+cp examples/pricing.py examples/shipping.py examples/batches.py examples/payment.py dist/audit/fixtures/
+uv run pyrattle audit dist/audit/fixtures --z3 off --max-mutants 32 --json >dist/audit/full.json
+```
+
+This sample is expected to exit with code 1. Its range-only contracts deliberately leave business choices open. For example, `0 <= result <= 10` allows the shipping threshold to change. Adding a precise business rule is appropriate only if that rule is actually intended.
+
+## Independent tests of the checker
+
+```sh
+uv run pytest -q tests/test_contract_audit.py tests/test_differential_semantics.py --hypothesis-show-statistics
+```
+
+The differential suite compares CPython with the symbolic return paths on 750 generated arithmetic and branching cases and 250 finite sequence and loop cases. Only fixed, test-owned templates are compiled. These tests run separately from the CLI and do not execute code from the audited project. They exercise the translation stage independently of the mutation search. The certificate tests also remove obligations and corrupt proof arguments. Neither test suite formally verifies the Python frontend.

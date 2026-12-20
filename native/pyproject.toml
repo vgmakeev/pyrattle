@@ -1,0 +1,38 @@
+[build-system]
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
+
+[project]
+name = "pyrattle-antt"
+version = "0.1.0"
+license = "Apache-2.0"
+description = "Native AnTT proof checker and libraries for PyRattle via PyO3"
+keywords = ["antt", "rattle", "formal-verification", "proof-checking", "pyo3", "rust"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing"
+]
+requires-python = ">=3.12"
+
+[project.urls]
+Homepage = "https://github.com/vgmakeev/pyrattle"
+Repository = "https://github.com/vgmakeev/pyrattle"
+Issues = "https://github.com/vgmakeev/pyrattle/issues"
+
+[tool.maturin]
+module-name = "pyrattle_antt._pyrattle_antt"
+python-source = "python"
+include = [
+  { path = "python/pyrattle_antt/lib/**/*", format = "wheel" },
+  { path = "python/pyrattle_antt/ANTT_*", format = "wheel" },
+]

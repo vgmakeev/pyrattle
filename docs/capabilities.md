@@ -1,0 +1,56 @@
+# What PyRattle can reuse
+
+Studied against [anthropics/rattle at 3237c149](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). AnTT and Rattle are research previews. The two layers solve different problems.
+
+| Capability | Upstream implementation | Decision for PyRattle |
+|---|---|---|
+| Calls and returns | [Rattle contracts](https://github.com/anthropics/rattle/blob/main/rattle/docs/REFERENCE.md#contracts) make the caller establish each precondition. The callee establishes each postcondition on return. | Check each call precondition and each return. The caller quantifies over results satisfying the postconditions. Direct self calls require strict descent. Mutual recursion is rejected. |
+| Progress and exceptions | Rattle separates conditional postconditions, panic freedom and totality. | Use exact integers, modeled collection updates, contract calls, direct recursion and terminating while loops. Generate bounds obligations for list accesses. Reject operations with unmodeled domain errors. Ignore exhaustion of resources, tracing and interpreter failure. |
+| Models, mutable borrows and ghost fields | Rattle relates representations to mathematical values, and can name states before and after an exclusive borrow. | Flatten supported Pydantic fields into immutable symbolic inputs. Track [list and dictionary identity, snapshots and writes](python-semantics.md) separately on each path. Compose [collection changes across checked calls](python-semantics.md#effects-across-calls) using inferred frames and declared postconditions. An adapter can expose [integer ghost state](ir-rules.md#protocol-clients) with explicit transition contracts. General heap objects remain outside the model. |
+| Loops and recursion | [Derivations](https://github.com/anthropics/rattle/blob/main/rattle/compiler/proving/derivation/README.md) produce obligations for initiation, preservation and decrease. | Inductive while proofs with invariant and decreases markers. A terminal range over a nonnegative input reuses while induction. Fixed for loops expand up to 16 iterations with break, continue and loop else. Direct recursive calls use a decreasing integer measure and natural induction. [Quantified list contracts](ir-rules.md#quantification-over-lists) cover whole lists and loop ranges. |
+| Proof generation | Rattle constructs goals from typed MIR and uses automated tactics or separately supplied proofs. | The trusted frontend lowers Python AST into IR. AnTT checks WP proofs over the emitted programs and additional path proofs where supported. It has no built-in Python semantics. |
+| Logic | [AnTT](https://github.com/anthropics/rattle/tree/main/antt) supports dependent types, structural induction, records, equality, rewriting, search and arithmetic. | Start with closed, generated statements. Keep the proof target separate from the tactic. |
+| Signed integers | [native.Int](https://github.com/anthropics/rattle/blob/main/antt/lib/native/src/Int.antt) gives signed differences of native naturals. The linear rules let omega reason over them. | Use ℤ and omega linear. Native ℕ would silently truncate negative subtraction. Use [floor division and remainder](ir-rules.md#positive-divisors) with proved positive divisors. [Euclidean division](https://github.com/anthropics/rattle/blob/main/antt/lib/native/src/Int/Examples.antt) gives −3 for 7 / −2, while Python gives −4. |
+| Memory, effects and backend | Rattle's program logic also deals with memory, I/O traces, cancellation and locks. Its verified backends connect MIR to a model of x86/Linux. | Out of scope for the Python source checker. Neither CPython nor database transactions are verified. |
+
+## Type checking
+
+PyRattle uses the [ty CLI](https://docs.astral.sh/ty/reference/cli/) with all rules enabled as errors. It reads SARIF diagnostics for the module and its separately typed contract expressions. A successful type check is a prerequisite for verification. It never replaces checking the exact AST subset or discharging AnTT goals. The strict configuration applies only to checked modules and PyRattle's own development checkout.
+
+## How to read the result
+
+- Optional Z3 can find counterexamples and detect contradictory assumptions. An UNSAT response alone cannot count as an AnTT proof. The two tools consume the same mathematical goals, so a frontend bug can affect both.
+- AnTT distinguishes unfinished goals, errors and resource limits. Require a successful whole check, no holes and no additional axioms. An omitted goal is invisible to the kernel. Reject unsupported Python before invoking either backend.
+- [The AnTT verdict](https://github.com/anthropics/rattle/blob/main/antt/docs/what-accepted-says.md) normally trusts cached judgments, the elaborator and native extensions. Use a fresh cache or disable it. [antt-core](https://github.com/anthropics/rattle/blob/main/antt/docs/core-checker.md) can recheck an artifact with a second kernel. It shares assumptions and does not check the Python translation.
+- [Rattle's trust model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) also trusts its frontend. A proof about a mistranslated program remains a proof about the wrong program.
+
+## Local probes
+
+On macOS arm64 with Python 3.14 and Rust 1.97.1, the main AnTT kernel accepted signed withdrawal and subtraction/addition round-trip obligations. It rejected both an off-by-one withdrawal and a proof with a hole. The second kernel in antt-core reports that it runs only on Linux. PyRattle does not claim a second check.
+
+[The Rattle compiler](https://github.com/anthropics/rattle/tree/main/rattle#limitations) targets x86-64 Linux. [Calling into Rattle from foreign code](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md#what-is-missing) currently requires an unproved build. PyRattle calls AnTT through its Rust library via PyO3 during verification. The checked functions execute in Python. The [parity harness](parity.md) compares a pinned set of programs with the Rattle reference machine.
+
+## What remains to approach Rattle
+
+The following are design targets, not current guarantees.
+
+1. **Typed intermediate representation.** The solver-independent expression tree now feeds AnTT, optional Z3 and concrete witness replay. Add explicit sorts and Python source spans to all nodes. Test operators against CPython on signed inputs. Prove each lowering rule against a small interpreter defined in AnTT. The kernel checks WP composition over the emitted IR. The Python frontend still selects operations and contracts, with independent checks for a subset of translations.
+2. **Data models.** Extend the current boolean decisions and flat Pydantic models to enums, options beyond integer inputs, nested immutable records and tuples. Encode exhaustiveness, constructor invariants, lengths and indexing obligations. Extend quantified properties of arbitrary-length lists to relations between old and new values at each index. Mutable references require explicit alias and write permissions.
+3. **Proof authoring.** Stable goal identifiers, separate AnTT lemmas and proof files, checked proof dependencies and no silent axioms. Extend direct recursion to mutually recursive functions with a shared measure. Keep mathematical termination separate from CPython stack limits.
+4. **Effects and exceptions.** Model normal and exceptional exits independently. Require contracts for external operations and surface unverified assumptions. An I/O trace can describe allowed calls, but a trace alone cannot establish that a remote service follows its specification.
+5. **Concurrency.** Model atomic transitions, interleavings, lock order and cancellation for a restricted API. Prove the correspondence to the actual runtime separately. Arbitrary CPython callbacks, native extensions and scheduling are outside this boundary.
+6. **Execution guarantees.** Rattle connects its MIR to a machine model with a verified backend. Equivalent guarantees for Python would require verified execution of the supported subset or a different trusted base covering CPython and its dependencies. The AST alone cannot establish them.
+
+## Pydantic v2
+
+The checker reads a restricted schema from Python AST. [Direct model programs](ir-rules.md#model-constructors) support cross-field guards, read-only lists, nullable integers and validated model results. A Pydantic parameter bound becomes an assumption at function entry and an obligation at each checked call. A return bound is a goal before it can be used by a caller. It is possible to write a checked module with no PyRattle imports. See [quantity](../examples/quantity.py) and [payment](../examples/payment.py).
+
+The proof covers normal paths after successful validation. Pydantic is trusted to enforce the declared constraints. The [Pydantic model documentation](https://docs.pydantic.dev/latest/concepts/models/) explains why an existing instance can skip validation. The payment example enables revalidation and uses frozen records. The verifier does not model invalid JSON, exception recovery, HTTP transport, or the effects of arbitrary custom validators beyond the supported guards.
+
+## Framework boundaries and proposals
+
+In Rattle, [closure contracts](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md) constrain callers, including a framework invoking an application callback. [I/O clauses](https://github.com/anthropics/rattle/blob/main/rattle/docs/REFERENCE.md#each-clause) express properties of system calls. [Foreign functions](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md#with-foreign-code) introduce explicit assumptions. A verified trace of a request does not establish the state of the remote service.
+
+The [protocol examples](../examples/framework_boundaries.py) check client call order and ghost-state transitions under [adapter assumptions](threat-model.md#protocol-adapters). The implementation of the external service is trusted. A versioned adapter could describe entry conditions at dispatch, possible results, exceptions, changes to state, and transaction scope for a limited API. Require evidence for each condition. A field type alone cannot prove a request has positive quantity. Model a timeout as permitting a remote write unless a stronger contract rules it out. Flag unknown calls as unsupported and expose each unproved dependency and version in a conditional verdict. Tests against a real framework can detect drift but do not prove the adapter.
+
+A Mini adapter could start with AtomicAdjustment bounds and refusal, then IdempotencyPolicy replay and key conflicts, then task delivery and retries. Keep the database and provider assumptions separate. These adapters and conditional verdicts are design proposals. The current checker permits a subset of Pydantic v2 and rejects other framework imports inside checked modules.

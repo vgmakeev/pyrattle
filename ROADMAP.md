@@ -1,0 +1,29 @@
+# PyRattle roadmap
+
+## Acceptance baseline
+
+Run the following commands in a [configured checkout](README.md#try-it).
+
+```sh
+./scripts/check-certificates.sh
+uv run --no-sync pyrattle check --wp-only --z3 off --json
+uv run --no-sync python -m scripts.rattle_port.parity --check
+```
+
+| Check | Acceptance criterion |
+|---|---|
+| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 37 modules, 96 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
+| Direct weakest preconditions (WP) | The same functions pass without path obligations or Z3. Replay the standalone bundle with one shared soundness theorem, no holes and no added axioms. |
+| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 25 use direct WP. |
+| [Rattle parity](docs/parity.md) | Reproduce the pinned 21-scenario matrix. Keep reference-machine observations, Python proofs and upstream proof verdicts separate. |
+
+The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
+
+## Next milestones
+
+1. **Release and CI.** Build the verifier and platform wheels from the pinned sources. Run the [isolated wheel check](docs/wheel-check.md) and complete example replay on macOS arm64 and Linux x86-64. Publish the supported interpreter matrix, checksums and reproducible commands. Exercise optional Z3 separately. Only kernel acceptance can establish a proof.
+2. **Translation assurance.** Expand source-to-IR comparisons to additional loops, calls and collection operations. For each construct include a working example, a faulty variant and a tampered proof. Keep unreachable abstract counterexamples at `unknown`. Reject unsupported constructs in strict mode.
+3. **Stronger contracts.** Track changed behavior separately from proof coverage using the [contract auditor](docs/contract-audit.md). Review surviving mutations against the intended specification. Treat acceptance of an invalid theorem as a release blocker.
+4. **Language coverage.** Prioritize [open semantic gaps](docs/capabilities.md#what-remains-to-approach-rattle) with paired examples and explicit assumptions. Record upstream proof verdicts only after running the pinned Rattle verifier.
+
+The [parity harness](docs/parity.md) compares a fixed set of Rattle and Python programs. Its reference-machine observations are separate from the application checker’s proof coverage.

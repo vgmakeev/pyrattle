@@ -1,0 +1,908 @@
+{
+  "revision": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "profile": "programs-v2",
+  "usize_bits": 64,
+  "inventory": {
+    "files": 1256,
+    "parsed": 1254,
+    "rejected": 2,
+    "top_level_functions": 3983,
+    "with_clauses": 578,
+    "with_ensures": 447,
+    "shell_scripts": 86
+  },
+  "machine_matches": 1265,
+  "rattle_targets_checked": 0,
+  "upstream_run": false,
+  "rows": [
+    {
+      "name": "distance",
+      "original": "distance",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "range_only",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 4,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "a": 0,
+          "b": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 6"
+      },
+      "grid": 64,
+      "exhaustive": false,
+      "rattle_source": "fn distance(a: i8, b: i8) -> i16 {\n    if a < b { b as i16 - a as i16 } else { a as i16 - b as i16 }\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda a, b: -128 <= a <= 127)\n@requires(lambda a, b: -128 <= b <= 127)\n@ensures(lambda a, b, result: -32768 <= result <= 32767)\ndef distance(a: int, b: int) -> int:\n    return (b - a if a < b else a - b)\n",
+      "machine_matches": 64,
+      "observations_sha256": "8177003fd54767b4ec6e5942c39c6f873b577c298cf0e44bfa3dade32404957e"
+    },
+    {
+      "name": "double",
+      "original": "double",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 3,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "count": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 7"
+      },
+      "grid": 128,
+      "exhaustive": true,
+      "rattle_source": "fn double(count: u8) -> u8\n    requires { count < 128 }\n    ensures { result ≡ specs.twice count }\n{\n    count + count\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda count: 0 <= count <= 255)\n@requires(lambda count: count < 128)\n@ensures(lambda count, result: 0 <= result <= 255)\n@ensures(lambda count, result: result == count + count)\ndef double(count: int) -> int:\n    return count + count\n",
+      "machine_matches": 128,
+      "observations_sha256": "0bcc22c6a663bd0e992f1ff62509c50b4a0565840981bec29a9f8a9fc32997c7"
+    },
+    {
+      "name": "double_by_lemma",
+      "original": "double_by_lemma",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 3,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "count": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 7"
+      },
+      "grid": 128,
+      "exhaustive": true,
+      "rattle_source": "fn double_by_lemma(count: u8) -> u8\n    requires { count < 128 }\n    ensures { result ≡ specs.twice count }\n{\n    count * 2\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda count: 0 <= count <= 255)\n@requires(lambda count: count < 128)\n@ensures(lambda count, result: 0 <= result <= 255)\n@ensures(lambda count, result: result == count + count)\ndef double_by_lemma(count: int) -> int:\n    return count * 2\n",
+      "machine_matches": 128,
+      "observations_sha256": "0bcc22c6a663bd0e992f1ff62509c50b4a0565840981bec29a9f8a9fc32997c7"
+    },
+    {
+      "name": "increment",
+      "original": "next",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "range_only",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 2,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "count": 0
+        },
+        "result": 1,
+        "obligation": "ensures at line 6"
+      },
+      "grid": 9,
+      "exhaustive": true,
+      "rattle_source": "fn next(count: u8) -> u8\n    requires { count < 9 }\n{\n    count + 1\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda count: 0 <= count <= 255)\n@requires(lambda count: count < 9)\n@ensures(lambda count, result: 0 <= result <= 255)\ndef increment(count: int) -> int:\n    return count + 1\n",
+      "machine_matches": 9,
+      "observations_sha256": "a69034cbb9d8ad34eedc12f0c01e7242c80fd349de623a2644603de25e07179b"
+    },
+    {
+      "name": "previous",
+      "original": "previous",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "range_only",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 2,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "count": 1
+        },
+        "result": 0,
+        "obligation": "ensures at line 6"
+      },
+      "grid": 255,
+      "exhaustive": true,
+      "rattle_source": "fn previous(count: u8) -> u8\n    requires { 0 < count }\n{\n    count - 1\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda count: 0 <= count <= 255)\n@requires(lambda count: 0 < count)\n@ensures(lambda count, result: 0 <= result <= 255)\ndef previous(count: int) -> int:\n    return count - 1\n",
+      "machine_matches": 255,
+      "observations_sha256": "bc9525c40d0c9f0702028b27710c3883e542e03045eba5c4bd2b8cc6caa53764"
+    },
+    {
+      "name": "two_less",
+      "original": "two_less",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "range_only",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 2,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "count": 2
+        },
+        "result": 0,
+        "obligation": "ensures at line 6"
+      },
+      "grid": 254,
+      "exhaustive": true,
+      "rattle_source": "fn two_less(count: u8) -> u8\n    requires { 1 < count }\n{\n    count - 2\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda count: 0 <= count <= 255)\n@requires(lambda count: 1 < count)\n@ensures(lambda count, result: 0 <= result <= 255)\ndef two_less(count: int) -> int:\n    return count - 2\n",
+      "machine_matches": 254,
+      "observations_sha256": "e0cf5a30eecbbf0cdaf76b1e6b392b52619679f88ba79a320796ada428759573"
+    },
+    {
+      "name": "gap",
+      "original": "gap",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 4,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "high": 1,
+          "low": 0
+        },
+        "result": 1,
+        "obligation": "ensures at line 9"
+      },
+      "grid": 10,
+      "exhaustive": false,
+      "rattle_source": "fn gap(high: u8, low: u8) -> u8\n    requires { high > low }\n    ensures { (result ≥ 1) × (high + 1 > result) }\n{\n    high - low\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda high, low: 0 <= high <= 255)\n@requires(lambda high, low: 0 <= low <= 255)\n@requires(lambda high, low: high > low)\n@ensures(lambda high, low, result: 0 <= result <= 255)\n@ensures(lambda high, low, result: result >= 1)\n@ensures(lambda high, low, result: high + 1 > result)\ndef gap(high: int, low: int) -> int:\n    return high - low\n",
+      "machine_matches": 10,
+      "observations_sha256": "53ee7ca85872d5d405e676373a6c6e9a16a1cf4db41b24e5967099c022d1a565"
+    },
+    {
+      "name": "signed_gap",
+      "original": "signed_gap",
+      "path": "tests/prover/tactics/src/lib.rt",
+      "target": "//tests/prover/tactics:tactics",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 4,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "high": 1,
+          "low": 0
+        },
+        "result": 1,
+        "obligation": "ensures at line 10"
+      },
+      "grid": 10,
+      "exhaustive": false,
+      "rattle_source": "fn signed_gap(high: i8, low: i8) -> i8\n    requires { (high >ℤ low) × (low ≥ℤ pos 0) }\n    ensures { (result ≥ℤ pos 1) × (high ≥ℤ result) }\n{\n    high - low\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda high, low: -128 <= high <= 127)\n@requires(lambda high, low: -128 <= low <= 127)\n@requires(lambda high, low: high > low)\n@requires(lambda high, low: low >= 0)\n@ensures(lambda high, low, result: -128 <= result <= 127)\n@ensures(lambda high, low, result: result >= 1)\n@ensures(lambda high, low, result: high >= result)\ndef signed_gap(high: int, low: int) -> int:\n    return high - low\n",
+      "machine_matches": 10,
+      "observations_sha256": "7811f6ec8412effe3070023e788edfd200d674652ea9bedf7e6f5a5e28e1973f"
+    },
+    {
+      "name": "wide_add",
+      "original": "add",
+      "path": "tests/language/wide/src/main.rt",
+      "target": "//tests/language/wide:wide",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 3,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "a": 0,
+          "b": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 7"
+      },
+      "grid": 25,
+      "exhaustive": false,
+      "rattle_source": "fn add(a: u64, b: u64) -> u128\n    ensures { result ≡ a + b }\n{\n    a as u128 + b as u128\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda a, b: 0 <= a <= 18446744073709551615)\n@requires(lambda a, b: 0 <= b <= 18446744073709551615)\n@ensures(lambda a, b, result: 0 <= result <= 340282366920938463463374607431768211455)\n@ensures(lambda a, b, result: result == a + b)\ndef wide_add(a: int, b: int) -> int:\n    return a + b\n",
+      "machine_matches": 25,
+      "observations_sha256": "2bc12e1baabf1d64344ced76b366246985f8d9293e5f398bee76e5184f4cff53"
+    },
+    {
+      "name": "word_add",
+      "original": "add",
+      "path": "tests/prover/scalars/width/src/main.rt",
+      "target": "//tests/prover/scalars/width:width",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 3,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "a": 0,
+          "b": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 8"
+      },
+      "grid": 15,
+      "exhaustive": false,
+      "rattle_source": "fn add(a: usize, b: usize) -> usize\n    requires { a + b < 2 ^ usize_bits }\n    ensures { result ≡ a + b }\n{\n    a + b\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda a, b: 0 <= a <= 18446744073709551615)\n@requires(lambda a, b: 0 <= b <= 18446744073709551615)\n@requires(lambda a, b: a + b < 18446744073709551616)\n@ensures(lambda a, b, result: 0 <= result <= 18446744073709551615)\n@ensures(lambda a, b, result: result == a + b)\ndef word_add(a: int, b: int) -> int:\n    return a + b\n",
+      "machine_matches": 15,
+      "observations_sha256": "2ed902c72e351e55443155674f1b13c4a2cda34c6e0daaf0755c15ae82367b23"
+    },
+    {
+      "name": "larger",
+      "original": "max",
+      "path": "tests/programs/separate/a/src/lib.rt",
+      "target": "//tests/programs/separate/a:a",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 8,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "x": 0,
+          "y": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 8"
+      },
+      "grid": 25,
+      "exhaustive": false,
+      "rattle_source": "pub fn max(x: u8, y: u8) -> u8\n    ensures { result ≡ specs.larger x y }\n{\n    if x < y { y } else { x }\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda x, y: 0 <= x <= 255)\n@requires(lambda x, y: 0 <= y <= 255)\n@ensures(lambda x, y, result: 0 <= result <= 255)\n@ensures(lambda x, y, result: not (x < y) or result == y)\n@ensures(lambda x, y, result: not (x >= y) or result == x)\ndef larger(x: int, y: int) -> int:\n    return (y if x < y else x)\n",
+      "machine_matches": 25,
+      "observations_sha256": "d64ec5769add53988de83782e271c6f93f0fb1a0a70393c587101743bf645c9e"
+    },
+    {
+      "name": "identity",
+      "original": "same",
+      "path": "tests/prover/diamond/bottom/src/lib.rt",
+      "target": "//tests/prover/diamond/bottom:bottom",
+      "scope": "postcondition",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "goals": 3,
+      "artifact_replayed": true,
+      "negative": {
+        "kind": "injected_exclusion",
+        "inputs": {
+          "value": 0
+        },
+        "result": 0,
+        "obligation": "ensures at line 6"
+      },
+      "grid": 256,
+      "exhaustive": true,
+      "rattle_source": "pub fn same(value: u8) -> u8\n    ensures { result ≡ value }\n{\n    value\n}",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda value: 0 <= value <= 255)\n@ensures(lambda value, result: 0 <= result <= 255)\n@ensures(lambda value, result: result == value)\ndef identity(value: int) -> int:\n    return value\n",
+      "machine_matches": 256,
+      "observations_sha256": "4e077247b149436331c0b324112dd25adcb96b51d84362b642e3f7b54f36dfef"
+    },
+    {
+      "name": "bad_boolean",
+      "original": "f",
+      "path": "tests/prover/printing.sh",
+      "target": "//tests/prover:printing_test",
+      "scope": "false_postcondition",
+      "expected": "open_goals",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "group": "scalar",
+      "machine_status": "compared",
+      "pyrattle": "disproven",
+      "translation_checked": false,
+      "wp_checked": false,
+      "goals": null,
+      "artifact_replayed": false,
+      "negative": {
+        "kind": "upstream",
+        "inputs": {
+          "a": 0,
+          "b": 0,
+          "c": 0
+        },
+        "result": 1,
+        "obligation": "ensures at line 7"
+      },
+      "grid": 8,
+      "exhaustive": true,
+      "rattle_source": "fn f(a: bool, b: bool, c: bool) -> u8 ensures { result ≡ 2 } { if a && b && c { 0 } else { 1 } }",
+      "python_source": "from pyrattle_verify import ensures, requires\n\n@requires(lambda a, b, c: 0 <= a <= 1)\n@requires(lambda a, b, c: 0 <= b <= 1)\n@requires(lambda a, b, c: 0 <= c <= 1)\n@ensures(lambda a, b, c, result: 0 <= result <= 255)\n@ensures(lambda a, b, c, result: result == 2)\ndef bad_boolean(a: int, b: int, c: int) -> int:\n    return (0 if ((a == 1 and b == 1) and c == 1) else 1)\n",
+      "machine_matches": 8,
+      "observations_sha256": "db34d3e28146492fbb5b77f0c8211a5232eff0d5bab41eebc34a47ada6d7d412"
+    },
+    {
+      "name": "after_next",
+      "group": "calls",
+      "original": "after_next",
+      "path": "tests/language/linked/mid/src/lib.rt",
+      "target": "//tests/language/linked/mid:mid",
+      "scope": "Resolve low::next to the app definition and inline one() in Python. Check both calls on the declared u8 domain.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": true,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 6,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "return advance(first)",
+          "return advance(value)"
+        ],
+        "pyrattle": "unknown",
+        "runtime_contract_error": [
+          0
+        ],
+        "obligation": "ensures at line 9"
+      },
+      "grid": 50,
+      "exhaustive": true,
+      "rattle_source": "pub fn after_next(value: u8) -> u8\n    requires { value < 50 }\n    ensures { result ≡ value + 2 }\n{\n    low::next(low::next(value))\n}",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda value: 0 <= value < 100)\n@ensures(lambda result, value: result == value + 1)\ndef advance(value: int) -> int:\n    return value + 1\n\n@requires(lambda value: 0 <= value < 50)\n@ensures(lambda result, value: result == value + 2)\ndef after_next(value: int) -> int:\n    first = advance(value)\n    return advance(first)\n",
+      "machine_source": "fn one() -> u8\n    ensures { result ≡ 1 }\n{\n    1\n}\nfn advance(value: u8) -> u8 {\n    value + one()\n}\npub fn after_next(value: u8) -> u8\n    requires { value < 50 }\n    ensures { result ≡ value + 2 }\n{\n    advance(advance(value))\n}",
+      "machine_status": "compared",
+      "machine_matches": 50,
+      "observations_sha256": "90fe46328653900f2d665ac0b32b3827f609b2969fb7873c7fc159dd8779e4df"
+    },
+    {
+      "name": "checked",
+      "group": "calls",
+      "original": "checked",
+      "path": "tests/prover/imports/src/lib.rt",
+      "target": "//tests/prover/imports:imports",
+      "scope": "Check the successful assertion domain n < 10. Remove prove! and assert! macros only from the isolated machine input.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 5,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "return small_next(n)",
+          "return small_next(n + 1)"
+        ],
+        "pyrattle": "disproven",
+        "runtime_contract_error": [
+          0
+        ],
+        "obligation": "requires small_next"
+      },
+      "grid": 10,
+      "exhaustive": true,
+      "rattle_source": "pub fn checked(n: u8) -> u8 {\n    assert!(n < 10);\n    prove! { IsSmall n };\n    next(n)\n}",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda n: 0 <= n < 10)\n@ensures(lambda result, n: result == n + 1)\ndef small_next(n: int) -> int:\n    return n + 1\n\n@requires(lambda n: 0 <= n < 10)\n@ensures(lambda result, n: result == n + 1)\ndef checked(n: int) -> int:\n    assert n < 10\n    return small_next(n)\n",
+      "machine_source": "fn small_next(n: u8) -> u8\n    requires { IsSmall n }\n    ensures { result ≈ suc n }\n{\n\n    n + 1\n}\npub fn checked(n: u8) -> u8 {\n\n\n    small_next(n)\n}",
+      "machine_status": "compared",
+      "machine_matches": 10,
+      "observations_sha256": "27a14ae29aa2b17831d0810e02bc4f1a92b099e01626addad5835767b1cd67fc"
+    },
+    {
+      "name": "count",
+      "group": "loop",
+      "original": "count",
+      "path": "tests/config/effort.sh",
+      "target": "//tests/config:effort_test",
+      "scope": "Original u64 loop and return. Python additionally proves progress with to - n.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 7,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "0 <= to - n",
+          "0 < n and 0 <= to - n"
+        ],
+        "pyrattle": "disproven",
+        "runtime_contract_error": [
+          1
+        ],
+        "obligation": "invariant entry"
+      },
+      "grid": 6,
+      "exhaustive": false,
+      "rattle_source": "const fn count(to: u64) -> u8 { let mut n = 0; while n < to { n += 1; } 7 }",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda to: 0 <= to < 18446744073709551616)\n@ensures(lambda result: result == 7)\ndef count(to: int) -> int:\n    n = 0\n    while n < to:\n        invariant(0 <= n and 0 <= to - n)\n        decreases(to - n)\n        n += 1\n    return 7\n",
+      "machine_source": "const fn count(to: u64) -> u8 { let mut n = 0; while n < to { n += 1; } 7 }",
+      "machine_status": "compared",
+      "machine_matches": 6,
+      "observations_sha256": "2e4e96ac99918bdba897f0fa08296fed8c0cf9b37c3dc4f8d4db829453fe33bd"
+    },
+    {
+      "name": "down",
+      "group": "recursion",
+      "original": "down",
+      "path": "tests/config/effort.sh",
+      "target": "//tests/config:effort_test",
+      "scope": "Original u64 recursion. Python proves descent and the base result for all valid inputs.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 0,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "down(left - 1)",
+          "down(left)"
+        ],
+        "pyrattle": "unknown",
+        "runtime_contract_error": [
+          1
+        ],
+        "obligation": "WP"
+      },
+      "grid": 6,
+      "exhaustive": false,
+      "rattle_source": "const fn down(left: u64) -> u8 { if left == 0 { 7 } else { down(left - 1) } }",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda left: 0 <= left < 18446744073709551616)\n@ensures(lambda result: result == 7)\ndef down(left: int) -> int:\n    decreases(left)\n    if left == 0:\n        return 7\n    return down(left - 1)\n",
+      "machine_source": "const fn down(left: u64) -> u8 { if left == 0 { 7 } else { down(left - 1) } }",
+      "machine_status": "compared",
+      "machine_matches": 6,
+      "observations_sha256": "2e4e96ac99918bdba897f0fa08296fed8c0cf9b37c3dc4f8d4db829453fe33bd"
+    },
+    {
+      "name": "descend",
+      "group": "recursion",
+      "original": "descend",
+      "path": "tests/config/recursion.rt",
+      "target": "//tests/config:in_main_finishes",
+      "scope": "The inductive return is zero, so Python simplifies its division by two. Compare with original division on the machine. Stack size is outside this claim.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 0,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "return 0",
+          "return 1"
+        ],
+        "pyrattle": "unknown",
+        "runtime_contract_error": [
+          0
+        ],
+        "obligation": "WP"
+      },
+      "grid": 6,
+      "exhaustive": false,
+      "rattle_source": "pub fn descend(depth: u32) -> u8 {\n    if depth == 0 { 0 } else { descend(depth - 1) / 2 }\n}",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda depth: 0 <= depth < 4294967296)\n@ensures(lambda result: result == 0)\ndef descend(depth: int) -> int:\n    decreases(depth)\n    if depth == 0:\n        return 0\n    return descend(depth - 1)\n",
+      "machine_source": "pub fn descend(depth: u32) -> u8 {\n    if depth == 0 { 0 } else { descend(depth - 1) / 2 }\n}",
+      "machine_status": "compared",
+      "machine_matches": 6,
+      "observations_sha256": "388daf18fe6aca70aa0533aabc7d16d07879eef44953aca6797930fae20aa5dd"
+    },
+    {
+      "name": "double_items",
+      "group": "mutation",
+      "original": "double",
+      "path": "tests/programs/allowing/reading/src/main.rt",
+      "target": "//tests/programs/allowing/reading:reading",
+      "scope": "Specialize Vec doubling to two bytes without wrapping. Check both final cells. The synthetic return observes their sum.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 15,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "items[1] = 2 * second",
+          "items[1] = 2 * first"
+        ],
+        "pyrattle": "disproven",
+        "runtime_contract_error": [
+          0,
+          1
+        ],
+        "obligation": "ensures at line 5"
+      },
+      "grid": 16,
+      "exhaustive": false,
+      "rattle_source": "    pub fn double(items: &mut Vec<u8>) {\n        for item in items.as_mut_slice() {\n            *item = item.wrapping_mul(2);\n        }\n    }",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda items: len(items) == 2)\n@requires(lambda items: 0 <= items[0] < 128 and 0 <= items[1] < 128)\n@ensures(lambda items, old_items: items[0] == 2 * old_items[0] and items[1] == 2 * old_items[1])\n@ensures(lambda items, result: result == items[0] + items[1])\ndef double_items(items: list[int]) -> int:\n    first = items[0]\n    second = items[1]\n    items[0] = 2 * first\n    items[1] = 2 * second\n    a = items[0]\n    b = items[1]\n    return a + b\n",
+      "machine_source": null,
+      "machine_status": "unsupported_vec",
+      "machine_matches": 0,
+      "list_observations": [
+        {
+          "before": [
+            0,
+            0
+          ],
+          "return": 0,
+          "after": [
+            0,
+            0
+          ]
+        },
+        {
+          "before": [
+            0,
+            1
+          ],
+          "return": 2,
+          "after": [
+            0,
+            2
+          ]
+        },
+        {
+          "before": [
+            0,
+            63
+          ],
+          "return": 126,
+          "after": [
+            0,
+            126
+          ]
+        },
+        {
+          "before": [
+            0,
+            127
+          ],
+          "return": 254,
+          "after": [
+            0,
+            254
+          ]
+        },
+        {
+          "before": [
+            1,
+            0
+          ],
+          "return": 2,
+          "after": [
+            2,
+            0
+          ]
+        },
+        {
+          "before": [
+            1,
+            1
+          ],
+          "return": 4,
+          "after": [
+            2,
+            2
+          ]
+        },
+        {
+          "before": [
+            1,
+            63
+          ],
+          "return": 128,
+          "after": [
+            2,
+            126
+          ]
+        },
+        {
+          "before": [
+            1,
+            127
+          ],
+          "return": 256,
+          "after": [
+            2,
+            254
+          ]
+        },
+        {
+          "before": [
+            63,
+            0
+          ],
+          "return": 126,
+          "after": [
+            126,
+            0
+          ]
+        },
+        {
+          "before": [
+            63,
+            1
+          ],
+          "return": 128,
+          "after": [
+            126,
+            2
+          ]
+        },
+        {
+          "before": [
+            63,
+            63
+          ],
+          "return": 252,
+          "after": [
+            126,
+            126
+          ]
+        },
+        {
+          "before": [
+            63,
+            127
+          ],
+          "return": 380,
+          "after": [
+            126,
+            254
+          ]
+        },
+        {
+          "before": [
+            127,
+            0
+          ],
+          "return": 254,
+          "after": [
+            254,
+            0
+          ]
+        },
+        {
+          "before": [
+            127,
+            1
+          ],
+          "return": 256,
+          "after": [
+            254,
+            2
+          ]
+        },
+        {
+          "before": [
+            127,
+            63
+          ],
+          "return": 380,
+          "after": [
+            254,
+            126
+          ]
+        },
+        {
+          "before": [
+            127,
+            127
+          ],
+          "return": 508,
+          "after": [
+            254,
+            254
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ticket",
+      "group": "mutation",
+      "original": "main",
+      "path": "tests/programs/linear/src/main.rt",
+      "target": "//tests/programs/linear:linear",
+      "scope": "Project Ticket to its byte and expose the initially empty ring. Check push, remove at index zero, result and empty state. No destructor claim.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 4,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "append(7)",
+          "append(6)"
+        ],
+        "pyrattle": "disproven",
+        "runtime_contract_error": [],
+        "obligation": "ensures at line 5"
+      },
+      "grid": 1,
+      "exhaustive": false,
+      "rattle_source": "fn main() -> u8 {\n    let mut ring = Ring { items: Vec::new() };\n    ring.items.push(Ticket(7));\n    let Ticket(number) = ring.items.remove(0);\n    ring.destroy_empty();\n    number\n}",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda items: len(items) == 0)\n@ensures(lambda items: len(items) == 0)\n@ensures(lambda result: result == 7)\ndef ticket(items: list[int]) -> int:\n    items.append(7)\n    return items.pop(0)\n",
+      "machine_source": null,
+      "machine_status": "unsupported_vec",
+      "machine_matches": 0,
+      "list_observations": [
+        {
+          "before": [],
+          "return": 7,
+          "after": []
+        }
+      ]
+    },
+    {
+      "name": "grow_rows",
+      "group": "loop_mutation",
+      "original": "main",
+      "path": "tests/prover/facts/src/main.rt",
+      "target": "//tests/prover/facts:facts",
+      "scope": "Project each Row to one token and observe the final length after the add_row loop. No claim about nested facts or subsequent code.",
+      "expected": "proven",
+      "rattle": "not_run",
+      "upstream_verdict": "not_run",
+      "pyrattle": "proven",
+      "translation_checked": false,
+      "wp_checked": true,
+      "artifact_replayed": true,
+      "goals": 8,
+      "negative": {
+        "kind": "program_mutation",
+        "change": [
+          "while len(rows) < 3",
+          "while len(rows) < 2"
+        ],
+        "pyrattle": "unknown",
+        "runtime_contract_error": [],
+        "obligation": "ensures at line 4"
+      },
+      "grid": 1,
+      "exhaustive": false,
+      "rattle_source": "fn main() -> u8 {\n    let mut rows = Vec::new();\n    while rows.len() < 3 {\n        add_row(&mut rows);\n        nested(&rows);\n    }\n\n    let (first, mut second) = (Vec::new(), Vec::new());\n    bytes(&first);\n    if together(&first, &mut second) == 0 { 0 } else { 1 }\n}",
+      "python_source": "from pyrattle_verify import decreases, ensures, invariant, requires\n\n@requires(lambda rows: len(rows) == 0)\n@ensures(lambda rows, result: len(rows) == 3 and result == 3)\ndef grow_rows(rows: list[int]) -> int:\n    while len(rows) < 3:\n        invariant(0 <= len(rows) and 0 <= 3 - len(rows))\n        decreases(3 - len(rows))\n        rows.append(1)\n    return len(rows)\n",
+      "machine_source": null,
+      "machine_status": "unsupported_vec",
+      "machine_matches": 0,
+      "list_observations": [
+        {
+          "before": [],
+          "return": 3,
+          "after": [
+            1,
+            1,
+            1
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -59,7 +59,7 @@ The wrapper checks the declared primitive and container domains. It enforces
 recognized Annotated bounds on entry and on normal return. Two mutable
 parameters must never reference the same object. The outer wrapper checks
 identity before any application mutation. This justifies separate heap cells
-for exact lists and dictionaries of integers. Internal aliases still refer
+for exact lists, sets and dictionaries in the supported domains. Internal aliases still refer
 to the same cell. Calling the unwrapped function bypasses this boundary.
 Plain Python annotations alone enforce no runtime constraints.
 
@@ -106,8 +106,21 @@ after return. The model assumes stable field reads, no concurrent writes
 and accurate projections. A reported `tx_open == 0` has to agree with the
 actual transaction state. An adapter that performs an unreported effect
 can violate the intended policy. Detecting a bad return cannot undo a
-debit or an HTTP request. Exceptions, cancellation, retry behavior and
-transaction rollback require separate handling.
+debit or an HTTP request. The [cleanup example](../examples/exceptions_context.py) proves the
+declared protocol transitions for explicit raises and normal exits.
+The factory must preserve the projected state. The runtime wrapper checks
+that condition and checks the actual enter and exit methods against the
+specified hooks. It rejects exception suppression. The proof assumes that
+these operations complete as specified. Unexpected adapter failures,
+cancellation, retries and the database implementation of rollback remain
+outside the proof.
+
+The frontend selects typed handlers, projects nested fields and selects
+the observed integer column of a record list. These transformations are
+trusted. Runtime checks require exact variant classes and recursively
+validate the modeled fields. Distinct mutable input roots cannot alias.
+Collection proofs assume ordinary built-in key equality and stable contents
+apart from the modeled updates.
 
 ## Sibling modules
 

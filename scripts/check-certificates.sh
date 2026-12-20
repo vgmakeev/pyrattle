@@ -15,7 +15,7 @@ run_checker_tool() {
 }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal protocol_models builtins_aggregates dataclasses_stdlib strings_ownership
+for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal protocol_models builtins_aggregates dataclasses_stdlib strings_ownership exceptions_context unions_nested sets_dicts_graphs
 do
     run_checker_tool pyrattle check --no-cache "examples/$example.py" --require-ir --json --z3 "${PYRATTLE_Z3:-off}" --emit "$out/$example.antt" >"$out/$example.json" || {
         cat "$out/$example.json" >&2
@@ -63,6 +63,7 @@ required = set("""
 Add And AnnAssign Assert Assign Attribute AugAssign BinOp BoolOp Call Compare
 Constant Eq Expr Gt GtE If IfExp Is List Load Lt LtE Mult Name Not NotEq Or
 Return Store Sub Subscript USub UnaryOp While Match MatchAs MatchOr MatchSingleton MatchValue match_case For Break Continue Tuple Slice ListComp comprehension GeneratorExp
+Try ExceptHandler With Raise MatchClass In NotIn
 """.split())
 seen = set()
 translated = set()
@@ -109,10 +110,10 @@ stack_loop.climb stack_loop.raise_top stack_loop.check_removals
 if lost := expected_steps - steps:
     raise SystemExit(f"Lost stack transition checks for {sorted(lost)}")
 print(f"{len(steps)} source-to-IR stack step checks replayed")
-if len(wp) != 118:
-    raise SystemExit(f"Expected 118 distinct WP proofs, got {len(wp)}")
+if len(wp) != 130:
+    raise SystemExit(f"Expected 130 distinct WP proofs, got {len(wp)}")
 print(f"{len(wp)} WP proofs replayed, matching IR coverage for every module")
-if len(reports) != 44 or functions != 118:
+if len(reports) != 47 or functions != 130:
     raise SystemExit("Unexpected fixture coverage")
 print(f"{functions} functions, {obligations} path obligations, {len(reports)} artifacts replayed")
 text, count = bundle(modules)

@@ -889,6 +889,15 @@ def signature(
         for n in ast.walk(node)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
     }
+    info.routed = "$route" in builtins
+    if info.routed:
+        if (
+            info.boolean
+            or info.result_model is not None
+            or not set(info.parameters.values()) <= {"int", *models}
+        ):
+            reject(node, "expected an integer outcome")
+        info.model_wp = True
     info.summation = "sum" in builtins
     scalar_calls = bool(builtins & SCALARS.keys())
     if scalar_calls and "list[int]" not in info.parameters.values():
@@ -1213,7 +1222,7 @@ def signature(
 def lower(
     tree: ast.Module, *, external: dict[str, ir.Definition] | None = None
 ) -> tuple[ir.Definition, ...]:
-    builtins = {*SCALARS, "any", "sum"}
+    builtins = {*SCALARS, "any", "sum", "isinstance"}
     used = {
         c.func.id
         for c in ast.walk(tree)
@@ -1243,9 +1252,26 @@ def lower(
     compile(tree, "<checked>", "exec")
     # Field projection rewrites our private copy. Callers can reuse their AST.
     external = external or {}
+    from .control import attach, contexts
+
     private = deepcopy(tree)
-    boundaries = projections.project(private)
+    managers = contexts(private)
+    from . import functional, records, sums
+
+    shapes, views = records.normalize(private)
+    unions = sums.discover(private, shapes)
+    maps = {
+        n.name
+        for n in private.body
+        if isinstance(n, ast.FunctionDef) and functional.applies(n)
+    }
+    projected = {}
+    boundaries = projections.project(
+        private, skip=maps | unions.keys(), projected=projected
+    )
     imported, models, nodes = declarations(private, boundaries)
+    attach(managers, models)
+    records.propagate(shapes, models)
     if "range" in nodes.keys() | models.keys() and any(
         isinstance(n, (ast.For, ast.ListComp)) for n in ast.walk(tree)
     ):
@@ -1260,8 +1286,26 @@ def lower(
     ):
         raise ValueError("quantifiers require unshadowed builtins")
     definitions = [
-        signature(node, imported, models, boundaries.get(node.name))
+        functional.lower(node, imported)
+        if node.name in maps
+        else sums.lower(node, imported, models, shapes, unions[node.name])
+        if node.name in unions
+        else signature(node, imported, models, boundaries.get(node.name))
         for node in nodes.values()
+    ]
+    for fn in definitions:
+        info = fn.info
+        info.views = views.get(fn.name, {})
+        info.nested = {k for k, shape in shapes.items() if any(shape.children.values())}
+        if info.views or info.nested or info.union:
+            info.shapes = {
+                k: (shape, models[k], projected.get(k, {}))
+                for k, shape in shapes.items()
+            }
+            if info.union and any(projected.get(k) for k in info.union.kinds):
+                raise ValueError("sum fields must be unprojected integers")
+    definitions = [
+        replace(fn, direct_wp=True) if fn.info.views else fn for fn in definitions
     ]
     ids = {fn.name: i for i, fn in enumerate(definitions)}
     edges = {}

@@ -235,6 +235,12 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
     for fn in functions:
         status = admission(fn, solver)
         evidence = "z3_unsat" if status == "unsat" else "kernel_contradiction"
+        if status == "unknown" and fn.info.maps:
+            return {
+                "status": "unknown",
+                "function": fn.node.name,
+                "reason": "No concrete finite map witness found for entry conditions",
+            }
         if status == "unknown":
             # Failing to find an input doesn't establish inconsistent premises.
             # Ask AnTT for a proof of a contradiction before reporting that.

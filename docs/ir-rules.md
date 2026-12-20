@@ -183,7 +183,7 @@ postconditions carry their own bounds. The `lengths` and `elements` rules
 from `native.List` supply list facts to `omega` and `grind`. For arithmetic
 on multiple writes, `simp` first applies the store equations.
 
-The dictionary fragment tracks up to two literal keys as separate
+The literal-key heap fragment tracks up to two literal keys as separate
 `Option ℤ` values. Each cell is empty for an absent key or a singleton for
 a present one. This covers the default in `state.record_payment` and the
 untouched account in `conditional_calls.log_offer`. Other keys and total
@@ -450,26 +450,68 @@ characterize Python floor division at positive divisors. Native arithmetic
 also defines operations at zero, so an explicit WP check is essential.
 The `division` ruleset handles constant-divisor bounds for fees and halves.
 
+### Explicit control outcomes
+
+[Control lowering](../src/pyrattle_verify/control.py) threads a continuation for
+fallthrough, a stack of cleanups for returns and a handler for each local
+exception class. Dispatch in the [WP generator](../src/pyrattle_verify/scalar_wp.py)
+eliminates an AnTT sum `ℤ ⊎ ℤ`. The `inl` arm continues normally and `inr`
+carries the exception tag. The selected program contains the actual protocol
+calls. An early return evaluates its expression before cleanup. Both paths
+use the existing `call` rule, so an adapter must supply the required
+postcondition for each transition. AnTT checks the selected continuation.
+The correspondence between Python syntax, handler selection and tags is
+part of the trusted translation.
+
+### Record sums and columns
+
+[Sum lowering](../src/pyrattle_verify/sums.py) represents two record variants
+as a disjoint sum of field products. A producer proves the constructor guards
+and the postcondition specialized to the constructed tag. A consumer has
+one theorem case for each tag, with that variant's input guards. A missing
+case requires a proof of false. [Record lowering](../src/pyrattle_verify/records.py)
+flattens nested paths and propagates child invariants into the parent.
+A read-only record list projects to an arbitrary-length integer column.
+Quantification, indexed reads and summation reuse the list rules. State
+any required per-row fact explicitly in the contract.
+
+### Symbolic keys
+
+[Functional collections](../src/pyrattle_verify/functional.py) pass each
+set as `ℤ → Bool` and each dictionary as `ℤ → Option ℤ`. String keys reuse
+the injective Unicode representation. A write at `k` constructs a function
+returning the new value at `k` and the old lookup everywhere else. Membership
+is a Boolean or the presence tag. Indexed reads and `remove` insert
+`check` obligations. A subset guarantee quantifies over every key.
+The result includes the final functions, while `old_` names retain the inputs.
+A bounded search for a concrete finite input screens preconditions. Its
+failure cannot establish a theorem. Proofs quantify over the full functions
+and need no bound on the number of keys.
+
+[Mutation tests](../tests/test_control_collections_wp.py) exercise the three
+translations with Z3 off and check the failing AnTT goal.
+
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 118 distinct functions across 44 modules.
-The 47 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 130 distinct functions across 47 modules.
+The 59 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
 `enums_fsm.py`, `temporal.py`, `money_decimal.py`, `protocol_models.py`,
-`dataclasses_stdlib.py`, `strings_ownership.py` and `builtins_aggregates.py` go directly
+`dataclasses_stdlib.py`, `strings_ownership.py`, `builtins_aggregates.py`,
+`exceptions_context.py`, `unions_nested.py` and `sets_dicts_graphs.py` go directly
 through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 524
+file path to keep the replayed artifact. The current bundle contains 566
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 285,398 bytes as the replayed file. Its SHA-256
-was `e9b5dc206e761a51a8e86ff6afadda7ec169daac79a03b62183569b1043e1140`.
+11 and 73 produced the same 301,613 bytes as the replayed file. Its SHA-256
+was `d2d61d365e476e84fc6661447fead57c9264d2176847314924b325dda8bc3dd7`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 
@@ -480,7 +522,7 @@ induction proof, and exercise both valid and failing Python calls.
 `wp_checked` concerns the emitted IR. The mapping from Python syntax to
 addresses, operations, contracts and guards remains trusted. Independent
 checks cover 17 source-expression equalities and six stack step translations.
-General dictionaries, exceptions and undeclared external calls are outside these rules.
+Dictionary iteration, implicit exception propagation and undeclared external calls are outside these rules.
 
 [Heap loop tests](../tests/test_heap_loop_wp.py) clear the symbolic path
 goals and replay the 13 traversal and loop programs in isolation. Mutations

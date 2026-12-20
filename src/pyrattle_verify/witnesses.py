@@ -104,6 +104,10 @@ def search(
 
 
 def admission(fn: Function, solver: ModuleType | None):
+    if fn.info.maps:
+        from .functional import feasible
+
+        return "sat" if feasible(fn.node) else "unknown"
     if fn.admission_cases:
         names = [f"x{i}" for i in range(len(fn.names) + 1)]
         statuses = []

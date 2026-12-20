@@ -4,6 +4,20 @@
 
 The path limits and case splits below describe symbolic execution. For direct `--wp-only` verification, including arbitrary-length list induction and protocol calls, see the [AnTT program semantics](ir-rules.md#program-semantics).
 
+## Direct WP fragments in 0.1.3
+
+| Python construct | Checked meaning and limits |
+|---|---|
+| `raise Cancelled("reason")` | A plain local `Exception` subclass with a matching typed handler. Use integer outcomes and direct control flow. No dynamic payload inspection, rethrow, `finally` or catch-all. An `else` runs on normal fallthrough only. |
+| `with db.transaction()` | A single nullary Protocol factory with declared hooks. Commit on normal exit or return, rollback on a modeled exception leaving the block. The return expression runs before exit. No suppression or `as` binding. |
+| `Result = Ok \| Err` | One binary union in the signature, with flat integer fields. Return a variant directly or accept a union argument and narrow it with `isinstance` or a class pattern. |
+| `order.shipping.code` | Required nested fields on records declared child first. Constructors and inputs carry the child guards. |
+| `list[LineItem]` | Read-only indexed access, `sum(row.n for row in rows)` and direct field comparisons in quantifiers. One integer column per list. |
+| `set[int]`, `set[str]` | Membership, add, discard, checked remove and subset guarantees. Entry snapshots preserve the initial membership function. |
+| `dict[int, int]`, `dict[str, int]` | Symbolic key reads require membership. Pass a string key parameter to select symbolic string-key lookup. A defaulted `get` is total for a defined default. State updates retain other keys. Use integer arithmetic on values and equality on text keys. |
+
+[Examples](../examples/sets_dicts_graphs.py) prove a local rank obligation for a new edge. Global acyclicity additionally requires that every existing edge obey the same strict ranking. Direct WP models these updates independently of the literal-key path frames below. It does not model iteration order, concurrent edits or custom collection methods.
+
 ## Execution state
 
 Each path has an environment E, input bindings E₀ and facts F. Names map to mathematical integers, optional integers or collection identities. F initially contains the input bounds and preconditions. Emitting a goal G asks AnTT to check the universally quantified implication F ⇒ G. Only the original inputs appear in E₀. Rebinding a parameter cannot change the identity observed by the caller. Writes to a mutable argument are visible through that identity.

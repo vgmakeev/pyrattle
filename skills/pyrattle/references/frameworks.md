@@ -1,6 +1,6 @@
 # Proving a framework client
 
-Keep framework imports, session acquisition and error recovery in the adapter. Put the business decision and a small `typing.Protocol` in the checked module. The [working examples](../../../examples/framework_boundaries.py) use ordinary named imports. There is no `Ghost` class to instantiate.
+Keep framework imports, session acquisition and transport error recovery in the adapter. Put the business decision and a small `typing.Protocol` in the checked module. The [working examples](../../../examples/framework_boundaries.py) use ordinary named imports. There is no `Ghost` class to instantiate.
 
 ## Database transactions and HTTP
 
@@ -14,6 +14,12 @@ Declare integer projections such as `tx_open`, `ledger` and `http_calls` before 
 | Notify | Closed, positive amount | Still closed, ledger unchanged, one more HTTP call |
 
 Use outermost `@verified` on the client for method checks around dispatch. The adapter must expose accurate projections, including any implicit ORM transactions. A postcondition failure cannot reverse an external effect. Exercise commit failures, timeouts, idempotency and retries separately. Mutation check — move notification before commit and require a WP failure.
+
+## Checked cleanup
+
+The [transaction example](../../../examples/exceptions_context.py) uses `@context(enter="begin", commit="commit", rollback="rollback")` on a Protocol method returning `AbstractContextManager[None]`. Each named method needs its own precondition and postcondition, takes only `self` and returns `None`. Keep the factory free of effects.
+
+Catch the local exception **outside** the `with` block to select rollback. Catching it inside and leaving normally selects commit. Specify what changes on success and what stays unchanged after rollback. Test normal completion, early return, a real raise and an incorrect exit hook. The runtime adapter observes the real enter and exit calls and rejects suppression. Failures raised by the adapter itself require separate handling.
 
 ## Request handlers and repositories
 

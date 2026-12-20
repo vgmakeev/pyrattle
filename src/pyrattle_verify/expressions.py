@@ -105,6 +105,10 @@ def comparisons(node: ast.expr, *, division=False) -> tuple[ir.Compare, ...]:
 
 def decision(node: ast.expr) -> ir.Decision:
     match node:
+        case ast.Call(
+            func=ast.Name(id="$route"), args=[ast.Constant(value=int() as tag)]
+        ):
+            return ir.Compare(tag, ast.Is, 0)
         case ast.Call(func=ast.Name(id="any")):
             from .quantifiers import universal
 

@@ -51,7 +51,7 @@ This is a conditional guarantee. The integer is *ghost state*, an observable pro
 With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
 
 ```sh
-uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.0-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.3-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
 ```
 
 For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
@@ -76,7 +76,7 @@ To try the example above, replace the example path with `checkout.py`. See [whee
 | At import | Outermost `@verified` triggers module verification and enforces the supported runtime boundary. Deploy the verification tools if you keep it. |
 | At call time | Plain `@requires` and `@ensures` check concrete values and raise `ContractError`. A CI-only setup can ship these predicates without the proof toolchain. Preserve any type, validation and alias assumptions at the application boundary. |
 
-For project checks, select the code you intend to verify. This repository lists its 44 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
+For project checks, select the code you intend to verify. This repository lists its 47 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
 
 ```toml
 [tool.pyrattle]
@@ -91,7 +91,26 @@ For local iteration, `pyrattle check --cache --wp-only --json` reuses successful
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
 
-## Standard Python types
+## Supported Python, 0.1.0–0.1.3
+
+The checker accepts a closed subset. The examples below show which operations compose in each fragment.
+
+| Area | What the checker covers | Example |
+|---|---|---|
+| Functions | Preconditions, postconditions, assertions, checked calls, branching, nested loops, invariants and decreasing ranks for total recursion | [Recursion](examples/recursion.py) |
+| Arithmetic | Exact integers, positive-divisor `//` and `%`, `min`, `max`, `abs`, `int \| None` and explicit absence checks | [Division](examples/arithmetic_divmod.py) |
+| Lists | Arbitrary lengths, aliases, negative indices, writes, append, pop, snapshots, `all`, `any` and `sum` | [Aggregates](examples/builtins_aggregates.py) |
+| Validation | `Annotated` bounds, Pydantic fields and after-validators, frozen `@dataclass` guards, constructor obligations | [Standard library records](examples/dataclasses_stdlib.py) |
+| Type models | Fixed-scale `Decimal`, `date`, UTC `datetime`, `timedelta`, enums including `StrEnum`, `Literal`, Unicode `str` equality and length | [Time intervals](examples/temporal.py) |
+| Adapters | `Protocol` ghost state, method contracts with Layer 2 arguments and results, order of effects | [Typed ports](examples/protocol_models.py) |
+| Cleanup | Explicit local exceptions, typed `try/except`, contracted `with`, commit on return and rollback on a modeled raise | [Both exits](examples/exceptions_context.py) |
+| Records | Two flat integer-record variants, `isinstance`, class patterns, nested construction, read-only aggregation of one integer field over a record list | [Ok or Err](examples/unions_nested.py) |
+| Keyed state | `set` membership, updates and subset contracts, integer-valued `dict` with symbolic integer or string keys, guarded lookup and defaults | [Graph edges](examples/sets_dicts_graphs.py) |
+| Tooling | JSON reports, strict selection, optional Z3 witnesses, contract mutation audits, opt-in `.pyrattle_cache/` | [Audit outcomes](docs/contract-audit.md) |
+
+Set `PYRATTLE_VERIFY_ON_IMPORT=0` to skip the import-time proof after verifying the same sources in CI. The runtime boundary still checks values and contracts. Audit reports distinguish `detected` failures, `wp_rejected` proof failures, `survived` edits and `inconclusive` attempts.
+
+### Standard Python types
 
 [Order transitions](examples/enums_fsm.py) use `StrEnum`, `Literal` and `match`. [Booking windows](examples/temporal.py) check calendar bounds, UTC timestamps and the order of interval endpoints. [Money](examples/money_decimal.py) uses `Annotated[Decimal, Field(decimal_places=2)]`. When splitting a bill, the checker proves that all shares plus the remainder account for every cent.
 
@@ -132,7 +151,7 @@ The [parity matrix](docs/parity.md) covers 21 scenarios. The Rattle reference ma
 
 ### 4. Where Python is convenient
 
-Developers and agents write ordinary typed Python. Keep request handlers, database sessions, HTTP clients and workflows in adapters. Verify the decisions and call order against [small typed interfaces](skills/pyrattle/references/frameworks.md). No framework dependency is required by the core. Framework internals, retries and rollback remain outside the proof.
+Developers and agents write ordinary typed Python. Keep request handlers, database sessions, HTTP clients and workflows in adapters. Verify the decisions and call order against [small typed interfaces](skills/pyrattle/references/frameworks.md). No framework dependency is required by the core. The proof covers the modeled cleanup calls. Framework internals, retry policies and the physical effects of rollback remain adapter responsibilities.
 
 ## Platforms and size
 
@@ -142,13 +161,13 @@ Developers and agents write ordinary typed Python. Keep request handlers, databa
 | Linux x86-64 | An earlier wheel passed a smaller suite under QEMU. The [CI workflow](.github/workflows/ci.yml) targets a hosted x86-64 runner for the full suite. |
 | Linux arm64 | Native CI target. A passing run on that architecture is required before claiming validation. |
 
-The `pyrattle-verify` wheel is about **212 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
+The `pyrattle-verify` wheel is about **237 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
 
 The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#bootstrapping) specifies x86-64 Linux and Bazel and reports a four-to-six-hour compiler bootstrap on 12 cores with 32 GiB of RAM. PyRattle loads AnTT in process. It does not bootstrap the Rattle compiler.
 
 ## Reproduce the proofs
 
-The acceptance gate checks **118 of 118 functions in 44 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **524 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
+The acceptance gate checks **130 of 130 functions in 47 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **566 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
 
 ```sh
 out=$(mktemp -d)

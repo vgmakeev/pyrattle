@@ -178,6 +178,14 @@ def declarations(fn, names, first, targets):
                     f"(optional {opt.value} {t.term} (λ {var}. {f.term}))",
                     f.proof if owner.name in active else t.proof,
                 )
+            case ir.Branch(ir.Compare(int(tag), ast.Is, 0), yes, no):
+                child = visit([*(no if tag else yes), *rest])
+                unused = f"(check (false ≡ true) {finish('(of_nat 0)')})"
+                normal, raised = (unused, child.term) if tag else (child.term, unused)
+                event = f"(inr (of_nat {tag}))" if tag else "(inl (of_nat 0))"
+                return Program(
+                    f"({names['route']} {event} {normal} {raised})", child.proof
+                )
             case ir.Branch(test, yes, no):
                 return branch(
                     test, visit([*yes, *rest]), visit([*no, *rest]), env, serial

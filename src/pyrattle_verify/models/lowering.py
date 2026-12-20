@@ -225,7 +225,7 @@ class Registry:
             fn.body = expr.block(fn.body)
         return Boundary(slots, expr.product, decimal_context=expr.money is not None)
 
-    def project(self, tree) -> dict[str, Boundary]:
+    def project(self, tree, *, skip=()) -> dict[str, Boundary]:
         imports = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
         # The original JSON handoff also models Literal fields. It owns
         # validation of raw bytes, which has a separate IR and proof rule.
@@ -290,7 +290,7 @@ class Registry:
                                 boundaries[f"{node.name}.{method.name}"] = signature
             if isinstance(node, ast.FunctionDef):
                 phase = 2
-                if boundary := self.function(node):
+                if node.name not in skip and (boundary := self.function(node)):
                     boundaries[node.name] = boundary
             output.append(node)
         tree.body = output
@@ -538,6 +538,8 @@ class Lower:
 
     def condition(self, node):
         match node:
+            case ast.Call(func=ast.Name(id="$route")):
+                return node
             case ast.Compare(
                 left=ast.Name() | ast.Attribute(),
                 ops=[ast.Is() | ast.IsNot()],

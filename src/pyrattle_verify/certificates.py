@@ -19,7 +19,8 @@ _IMPORTS = """from Prim.Native.Nat use ℕ, zero, suc
 from native.Int use up, of_nat-up, of_nat-suc, ltb, leb, eqb
 from std.Path use refl
 from std.Bool use Bool, cond, true, false, ◌||◌, false≢true
-from std.List use any"""
+from std.List use any
+from std.Logic use ◌⊎◌, inl, inr"""
 
 _SPLIT = """{split} : (b : Bool) (x y : ℤ) (p : ℤ → Type 0) → (b ≡ true → p x) → (b ≡ false → p y) → p (cond b x y)
 {split} true x y p f g = f refl

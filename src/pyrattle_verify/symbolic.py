@@ -287,6 +287,8 @@ def direct_inputs(fn: Function, base, symbols):
 
 
 def prepare_inputs(fn: Function):
+    if fn.info.maps:
+        return {}
     symbols = {name: Term(f"x{i}") for i, name in enumerate(fn.names)}
     info = fn.info
     base = inputs(info, symbols)

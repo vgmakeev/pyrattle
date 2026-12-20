@@ -11,6 +11,7 @@ from typing import Any, NoReturn, override
 from .models import Boundary
 
 _ALLOWED = {
+    "contextlib": {"AbstractContextManager"},
     "dataclasses": {"dataclass"},
     "typing": {"Protocol", "Self", "Literal", "Annotated", "Optional"},
     "pydantic": {
@@ -20,7 +21,14 @@ _ALLOWED = {
         "model_validator",
         "validate_call",
     },
-    "pyrattle_verify": {"verified", "requires", "ensures", "invariant", "decreases"},
+    "pyrattle_verify": {
+        "verified",
+        "context",
+        "requires",
+        "ensures",
+        "invariant",
+        "decreases",
+    },
 }
 _BUILTINS = {
     "min",
@@ -147,6 +155,7 @@ class Model(dict[str, Column]):
         super().__init__()
         self.frozen = False
         self.guards: list[ast.Compare] = []
+        self.contexts: dict[str, dict[str, str]] = {}
         self.methods: dict[str, Any] = {}
 
 
@@ -403,6 +412,14 @@ class Layout:
     composed: bool = False
     division: bool = False
     summation: bool = False
+    routed: bool = False
+    union: Any = None
+    shapes: dict[str, Any] = field(default_factory=dict)
+    nested: set[str] = field(default_factory=set)
+    views: dict[str, tuple[str, str]] = field(default_factory=dict)
+    maps: dict[str, str] = field(default_factory=dict)
+    map_literals: tuple[int, ...] = ()
+    text_literals: tuple[int, ...] = ()
     refined: bool = False
     disjoint: bool = False
     sizes: dict[str, int] = field(default_factory=dict)

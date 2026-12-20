@@ -80,8 +80,8 @@ def _contract(predicate: Callable[..., bool], *, post: bool) -> _Decorator:
                 if isinstance(obj, Adapter):
                     before[key] = obj._snapshot()
                     continue
-                if type(obj) not in (list, dict):
-                    raise TypeError("old_ snapshots require an exact list or dict")
+                if type(obj) not in (list, dict, set):
+                    raise TypeError("old_ snapshots require an exact list, set or dict")
                 before[key] = obj.copy()
             if track and isinstance(code, CodeType):
                 token = _measures.set((*_measures.get(), (code, None)))
@@ -96,6 +96,15 @@ def _contract(predicate: Callable[..., bool], *, post: bool) -> _Decorator:
             return value
 
         return checked
+
+    return decorate
+
+
+def context(*, enter: str, commit: str, rollback: str) -> _Decorator:
+    """Declare the Protocol contracts observed at context entry and both exits."""
+
+    def decorate[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+        return fn
 
     return decorate
 
@@ -157,6 +166,7 @@ def _module_entries(
             definitions.keys()
             | {name for d in siblings for name in d.names}
             | {
+                "isinstance",
                 "len",
                 "range",
                 "all",
@@ -334,8 +344,17 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     expected: dict[str, Any] = {
         key: primitives[kind] if kind in primitives else original.__globals__[kind]
         for key, kind in parameters.items()
-        if kind not in structured
+        if kind not in structured and key not in info.maps and kind != "sum"
     }
+
+    def validate_variant(value):
+        from .records import validate
+
+        for kind in info.union.kinds:
+            if type(value) is namespace[kind]:
+                validate(value, kind, info, namespace)
+                return
+        raise TypeError("expected exact variant")
 
     @wraps(fn)
     def invoke(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -346,6 +365,19 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
         mutable: dict[int, str] = {}
         for key, value in bound.arguments.items():
             domain = parameters[key]
+            if domain in info.nested or domain == "sum" or key in info.views:
+                from .records import validate
+
+                if domain == "sum":
+                    validate_variant(value)
+                elif key in info.views:
+                    if type(value) is not list:
+                        raise TypeError("expected an exact list of records")
+                    for row in value:
+                        validate(row, info.views[key][0], info, namespace)
+                else:
+                    validate(value, domain, info, namespace)
+                continue
             if (
                 info.boundary
                 and key not in info.records
@@ -357,12 +389,17 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
 
                 bound.arguments[key] = Adapter(value, info.ports[key], namespace)
                 continue
-            if domain in {"list[int]", "dict[str, int]"}:
+            if key in info.maps or domain in {"list[int]", "dict[str, int]"}:
                 if id(value) in mutable:
                     raise ContractError(
                         f"{key} and {mutable[id(value)]} must be distinct mutable arguments"
                     )
                 mutable[id(value)] = key
+            if key in info.maps:
+                from .functional import guard
+
+                guard(domain, value)
+                continue
             if key in info.refinements:
                 _check_field(key, value, info.refinements[key])
                 continue
@@ -406,6 +443,13 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                     bound.arguments[key] = kind.model_validate(fields, strict=True)
         with info.boundary.context() if info.boundary else nullcontext():
             result = fn(*bound.args, **bound.kwargs)
+        if info.union and info.union.owner == "result":
+            validate_variant(result)
+        if info.result_model in info.nested:
+            from .records import validate
+
+            validate(result, info.result_model, info, namespace)
+            return result
         if info.boundary:
             info.boundary.guard("result", result, namespace)
         if info.result_model is not None:

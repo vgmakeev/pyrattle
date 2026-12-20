@@ -22,10 +22,15 @@ def _predicate_checks(tree: ast.Module):
             "typing",
         }:
             lines.append(ast.unparse(stmt))
-        if isinstance(stmt, ast.ClassDef) and any(
-            isinstance(base, ast.Name) and base.id in {"Enum", "StrEnum", "IntEnum"}
-            for base in stmt.bases
+        if (
+            isinstance(stmt, ast.Assign)
+            and isinstance(stmt.value, ast.BinOp)
+            and isinstance(stmt.value.op, ast.BitOr)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
         ):
+            lines.append(f"from checked import {stmt.targets[0].id}")
+        if isinstance(stmt, ast.ClassDef):
             lines.append(f"from checked import {stmt.name}")
     targets = [(n, None) for n in tree.body if isinstance(n, ast.FunctionDef)]
     for cls in tree.body:

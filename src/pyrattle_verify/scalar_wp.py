@@ -231,7 +231,15 @@ def append(
 ) -> tuple[list[str], str]:
     from itertools import count
 
-    from . import aggregates, division_wp, heap_wp, recursion_wp, validation_wp
+    from . import (
+        aggregates,
+        division_wp,
+        functional,
+        heap_wp,
+        recursion_wp,
+        sums,
+        validation_wp,
+    )
     from .wp_calls import fixed_frame
     from .wp_checker import DIV_IMPORTS, HEAP_IMPORTS
 
@@ -242,6 +250,8 @@ def append(
     frames = {f.node.name: f.frames for f in functions}
 
     def eligible(fn):
+        if fn.info.maps or fn.info.union:
+            return True
         if fn.ensures and fn.ensures[0].exists is not None:
             return True
         if fn.info.division or validation_wp.candidate(fn):
@@ -263,7 +273,9 @@ def append(
     for caller in candidates:
         for name in caller.callees:
             callees[name] = max(callees.get(name, 0), caller.info.prefix)
-    heap = any(fn.info.model_wp or heap_wp.candidate(fn) for fn in candidates)
+    heap = any(
+        fn.info.maps or fn.info.model_wp or heap_wp.candidate(fn) for fn in candidates
+    )
     recursive = any(fn.rank is not None for fn in candidates)
     if shared_rules is None:
         blocks, ruleset = rules(
@@ -287,18 +299,31 @@ def append(
             )
             blocks.extend(more)
     code, run, sound = (ruleset[key] for key in ("code", "run", "sound"))
+    if any(fn.info.routed for fn in candidates):
+        route = f"goal{first + len(declarations) + len(blocks)}"
+        ruleset = ruleset | {"route": route}
+        blocks.append(f"""-- Dispatch a normal or exceptional continuation at the current state
+abbrev {route} : {{R : Type 0}} → (ℤ ⊎ ℤ) → {code} R → {code} R → {code} R
+{route} (inl a) normal raised = normal
+{route} (inr e) normal raised = raised""")
     for fn in candidates:
         if fn.name in callees and not frames[fn.name]:
             frames[fn.name] = fixed_frame(fn, frames)
         offset = first + len(declarations) + (0 if checked else len(blocks))
         if (
-            fn.info.division
+            fn.info.maps
+            or fn.info.union
+            or fn.info.division
             or fn.rank is not None
             or validation_wp.candidate(fn)
             or heap_wp.candidate(fn)
         ):
             try:
-                if fn.ensures and fn.ensures[0].exists is not None:
+                if fn.info.union:
+                    extra = sums.declarations(fn, names=ruleset, first=offset)
+                elif fn.info.maps:
+                    extra = functional.declarations(fn, ruleset, offset)
+                elif fn.ensures and fn.ensures[0].exists is not None:
                     extra = aggregates.declarations(fn, ruleset, offset)
                 elif fn.info.division:
                     extra = division_wp.declarations(fn, ruleset, offset)

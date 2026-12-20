@@ -199,7 +199,10 @@ class Adapter:
         self._model = model
         self._namespace = namespace
         self._snapshot()
-        if any(not callable(getattr(target, key, None)) for key in model.methods):
+        if any(
+            not callable(getattr(target, key, None))
+            for key in model.methods.keys() | model.contexts.keys()
+        ):
             raise TypeError("missing Protocol method")
 
     def _snapshot(self):
@@ -215,6 +218,23 @@ class Adapter:
     def __getattr__(self, name):
         if name in self._model:
             return getattr(self._snapshot(), name)
+        if name in self._model.contexts:
+
+            def create():
+                from . import ContractError
+
+                before = self._snapshot()
+                manager = getattr(self._target, name)()
+                if self._snapshot() != before:
+                    raise ContractError(
+                        "context factory changed protocol state before enter"
+                    )
+                return Managed(self, manager, self._model.contexts[name])
+
+            return create
+        return self._method(name, getattr(self._target, name))
+
+    def _method(self, name, action):
         if name not in self._model.methods:
             raise AttributeError(name)
         method = self._model.methods[name]
@@ -265,7 +285,7 @@ class Adapter:
                     args_env.update(project(key, value))
                 before = state()
                 check(method.pre, args_env | before)
-            value = getattr(self._target, name)(*args)
+            value = action(*args)
             with method.boundary.context():
                 if method.result == "None" or (
                     method.result == "int | None" and value is None
@@ -285,3 +305,24 @@ class Adapter:
             return value
 
         return invoke
+
+
+class Managed:
+    """Check the actual context manager without calling the modeled hooks twice."""
+
+    def __init__(self, adapter, manager, actions):
+        self.adapter, self.manager, self.actions = adapter, manager, actions
+
+    def __enter__(self):
+        return self.adapter._method(self.actions["enter"], self.manager.__enter__)()
+
+    def __exit__(self, typ, value, tb):
+        from . import ContractError
+
+        def exit_manager():
+            if self.manager.__exit__(typ, value, tb):
+                raise ContractError("a checked context cannot suppress exceptions")
+
+        hook = self.actions["commit" if typ is None else "rollback"]
+        self.adapter._method(hook, exit_manager)()
+        return False

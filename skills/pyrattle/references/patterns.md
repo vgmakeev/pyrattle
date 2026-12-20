@@ -56,3 +56,10 @@ For [direct recursion](../../../examples/recursion.py) put `decreases(n)` first,
 - Use separate objects for mutable parameters, including two lists or two dictionaries. Outermost `@verified` rejects identical arguments before the first write. Local `alias = xs` intentionally shares a cell. Name the entry snapshot `old_xs` in `@ensures`. State frame conditions for any value a caller must retain. See [transfers](../../../examples/safety_shield.py).
 - Use literal keys and an explicit presence or default rule for `dict[str, int]`. See [record_payment](../../../examples/state.py). General maps and arbitrary key types are outside the model.
 - Establish `b > 0` before `a // b` or `a % b`. Check `0 <= a % b < b` and `(a // b) * b + a % b == a`. See [bill splitting](../../../examples/arithmetic_divmod.py).
+
+## Records and symbolic keys
+
+- [Return a variant](../../../examples/unions_nested.py) directly. Use `isinstance(result, Ok) == (n >= 0)` for the tag and a guarded equality for the payload. Consume a union argument with a direct `isinstance` branch or exhaustive class patterns. Use keyword patterns for Pydantic records.
+- Declare a child record before its parent. Give the child a construction guard and assert the complete path, such as `result.shipping.code == order.shipping.code`. For a record list, pair `all(row.quantity >= 0 for row in items)` with `sum(row.quantity for row in items)`. Keep the projected integer column read-only.
+- [Prove membership](../../../examples/sets_dicts_graphs.py) before `d[k]` or `s.remove(k)`. Use `d.get(k, 0)` or `s.discard(k)` only if absence is legal. Use `old_roles <= roles` to preserve all previous members. Supply distinct mutable arguments.
+- For a ranked edge require both endpoint memberships, both rank entries and strict increase. Test removal of the strict inequality with equal ranks.

@@ -48,7 +48,7 @@ def decision(fn, test, env):
 
 
 def declarations(fn, names, first, available, targets):
-    if fn.info.model_wp:
+    if fn.info.model_wp and not fn.info.boolean:
         from .model_wp import declarations as record_program
 
         return record_program(fn, names, first, targets)

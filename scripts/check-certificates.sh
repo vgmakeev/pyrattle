@@ -11,7 +11,7 @@ run_checker_tool() {
 }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod
+for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal
 do
     run_checker_tool pyrattle check "examples/$example.py" --require-ir --json --z3 "${PYRATTLE_Z3:-off}" --emit "$out/$example.antt" >"$out/$example.json" || {
         cat "$out/$example.json" >&2
@@ -105,10 +105,10 @@ stack_loop.climb stack_loop.raise_top stack_loop.check_removals
 if lost := expected_steps - steps:
     raise SystemExit(f"Lost stack transition checks for {sorted(lost)}")
 print(f"{len(steps)} source-to-IR stack step checks replayed")
-if len(wp) != 96:
-    raise SystemExit(f"Expected 96 distinct WP proofs, got {len(wp)}")
+if len(wp) != 105:
+    raise SystemExit(f"Expected 105 distinct WP proofs, got {len(wp)}")
 print(f"{len(wp)} WP proofs replayed, matching IR coverage for every module")
-if len(reports) != 37 or functions != 96:
+if len(reports) != 40 or functions != 105:
     raise SystemExit("Unexpected fixture coverage")
 print(f"{functions} functions, {obligations} path obligations, {len(reports)} artifacts replayed")
 text, count = bundle(modules)

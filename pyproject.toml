@@ -64,6 +64,9 @@ strict = true
 wp_only = false
 include = [
     "examples/arithmetic_divmod.py",
+    "examples/enums_fsm.py",
+    "examples/money_decimal.py",
+    "examples/temporal.py",
     "examples/balance.py",
     "examples/batches.py",
     "examples/branch_loop.py",

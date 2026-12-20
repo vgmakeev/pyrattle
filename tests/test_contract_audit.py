@@ -223,3 +223,29 @@ def fee(x: int) -> int:
     assert weak["status"] == "weak_spec" and weak["inputs"]["x"] <= 0
     assert (weak["original"], weak["mutant"]) == (2, 1)
     assert fn["suggestion"]["covered"] == 1
+
+
+def test_protocol_call_mutations_generate_swap_and_drop_and_fail_wp():
+    source = (EX / "framework_boundaries.py").read_text()
+    tree = ast.parse(source)
+    settle = next(
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "settle_and_notify"
+    )
+    edits = list(mutations(settle, False))
+    swaps = [e for e in edits if e.kind == "swap-calls"]
+    drops = [e for e in edits if e.kind == "drop-call"]
+    assert any(
+        "commit_tx" in e.describe()["before"] and "notify_webhook" in e.describe()["before"]
+        for e in swaps
+    )
+    drop_commit = next(e for e in drops if "commit_tx" in e.describe()["before"])
+    swap_commit_notify = next(
+        e
+        for e in swaps
+        if "commit_tx" in e.describe()["before"] and "notify_webhook" in e.describe()["before"]
+    )
+    for edit in (drop_commit, swap_commit_notify):
+        report, _ = check_source(edit.apply(source), z3_mode="off", wp_only=True)
+        assert report["status"] != "proven"
+        assert any(d["kind"] == "wp_obligation" for d in report["diagnostics"])
+

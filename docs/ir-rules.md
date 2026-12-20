@@ -406,21 +406,22 @@ The `division` ruleset handles constant-divisor bounds for fees and halves.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 96 distinct functions across 37 modules.
-The 25 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
-`safety_shield.py`, `framework_boundaries.py` and `arithmetic_divmod.py` go directly
+to match in every artifact, with 105 distinct functions across 40 modules.
+The 34 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+`safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
+`enums_fsm.py`, `temporal.py` and `money_decimal.py` go directly
 through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 448
+file path to keep the replayed artifact. The current bundle contains 475
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 250,089 bytes as the replayed file. Its SHA-256
-was `12407ed19d5d646410e0d7467ac696b7d58ff68712532ed5a5b701756e67d201`.
+11 and 73 produced the same 261,557 bytes as the replayed file. Its SHA-256
+was `18ae7d69d066ef8210766e286ec947d6f036a7ea0eae49da2e08c936935af153`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 

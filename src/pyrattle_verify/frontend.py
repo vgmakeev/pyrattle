@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import replace
 from itertools import islice
 
+from . import models as projections
 from . import python_ir as ir
 from . import quantifiers
 from ._cycles import in_order
@@ -866,7 +867,10 @@ def model_guards(model, name, project):
 
 
 def signature(
-    node: ast.FunctionDef, imported: set[str], models: Models
+    node: ast.FunctionDef,
+    imported: set[str],
+    models: Models,
+    boundary: projections.Boundary | None = None,
 ) -> ir.Definition:
     names = parameters(node.args, node)
     if not names or "result" in names or node.type_params:
@@ -883,7 +887,10 @@ def signature(
         )
     ):
         reject(node, "expected one Protocol and integer fields")
-    info.division = any(isinstance(n, (ast.FloorDiv, ast.Mod)) for n in ast.walk(node))
+    # The straight-line arithmetic encoder also handles symbolic products.
+    info.division = bool(boundary and boundary.product) or any(
+        isinstance(n, (ast.FloorDiv, ast.Mod)) for n in ast.walk(node)
+    )
     project = Project(info)
     for item in node.body[len(info.validations) :]:
         project.visit(item)
@@ -921,8 +928,14 @@ def signature(
                 if set(parameters(pred.args, pred)) - allowed:
                     reject(pred, "unknown predicate parameter")
                 project.visit(pred)
-                if info.division and kind == "ensures":
-                    ensures.append(
+                if info.division and (
+                    kind == "ensures" or (boundary and boundary.product)
+                ):
+                    if kind == "requires" and any(
+                        isinstance(n, (ast.FloorDiv, ast.Mod)) for n in ast.walk(pred)
+                    ):
+                        reject(pred, "division in a precondition is unsupported")
+                    (requires if kind == "requires" else ensures).append(
                         ir.Predicate(
                             frozenset(parameters(pred.args, pred)),
                             comparisons(pred.body, division=True),
@@ -949,6 +962,8 @@ def signature(
                 )
             case _:
                 reject(deco, "expected @requires or @ensures with a lambda")
+    if boundary:
+        boundary.install(info, node.lineno, requires, ensures)
     info.refined = bool(info.annotated or info.output.bounds) and not info.validate_call
     if info.refined:
 
@@ -989,7 +1004,7 @@ def signature(
     if info.model_wp:
         if (
             info.validations
-            or info.boolean
+            or (info.boolean and not boundary)
             or info.annotated
             or info.output.bounds
             or any(
@@ -998,7 +1013,7 @@ def signature(
             )
             or any(k not in models and k != "int" for k in info.parameters.values())
             or any(
-                p.when or p.skip_if or p.guarded or p.universals
+                p.when or p.skip_if or (p.guarded and not info.boolean) or p.universals
                 for p in requires + ensures
             )
         ):
@@ -1165,7 +1180,9 @@ def lower(
     compile(tree, "<checked>", "exec")
     # Field projection rewrites our private copy. Callers can reuse their AST.
     external = external or {}
-    imported, models, nodes = declarations(deepcopy(tree))
+    private = deepcopy(tree)
+    boundaries = projections.project(private)
+    imported, models, nodes = declarations(private)
     if "range" in nodes.keys() | models.keys() and any(
         isinstance(n, (ast.For, ast.ListComp)) for n in ast.walk(tree)
     ):
@@ -1179,7 +1196,10 @@ def lower(
         nodes.keys() | models.keys()
     ):
         raise ValueError("quantifiers require unshadowed builtins")
-    definitions = [signature(node, imported, models) for node in nodes.values()]
+    definitions = [
+        signature(node, imported, models, boundaries.get(node.name))
+        for node in nodes.values()
+    ]
     ids = {fn.name: i for i, fn in enumerate(definitions)}
     edges = {}
     for i, fn in enumerate(definitions):

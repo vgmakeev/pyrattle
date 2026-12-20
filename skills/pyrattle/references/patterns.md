@@ -15,6 +15,13 @@ def remaining(used: Annotated[int, Field(ge=0, le=100)]) -> Annotated[int, Field
 
 Input bounds constrain callers and output bounds become goals. For structured data use a strict, frozen `BaseModel`. Use `revalidate_instances="always"` when accepting existing instances. Keep after-validators to a supported integer comparison, a literal `ValueError` and `return self`. Construct output models with named fields. See [intervals and receipts](../../../examples/pydantic_models.py). A frozen model can still contain a mutable list.
 
+## Standard type projections
+
+- Use named imports and a plain `Enum`, `IntEnum` or `StrEnum` with distinct literal values. Compare members of the same class. Use a consistent order for `Literal["USD", "EUR"]`. Prove each transition with an explicit postcondition as in [orders](../../../examples/enums_fsm.py).
+- For [time intervals](../../../examples/temporal.py), require nonnegative durations and headroom before addition. Use `datetime(..., tzinfo=UTC)` and check `self.start.tzinfo is not UTC` in a rejecting Pydantic guard. Order windows by start before calling `windows_disjoint`.
+- For [money](../../../examples/money_decimal.py), use `Annotated[Decimal, Field(decimal_places=2, ge=0)]` and `Decimal("0.01")`. Keep the same scale across all operands and leave room in the 18-digit coefficient for intermediate sums. Require matching currencies. To divide cents, set `cents = int(amount * 100)`, prove `people > 0`, then check `share * people + cents % people == cents` and the remainder bounds. Plain `amount // people` truncates in whole currency units.
+- Run `uv run pyrattle check --wp-only --json --z3 off`. Mutate a transition, reverse an interval or lose one cent and confirm a failed WP goal. Exercise the original values through `@verified` as well.
+
 ## Induction and quantification
 
 ```python

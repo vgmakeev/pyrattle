@@ -50,6 +50,6 @@ The [native build script](../scripts/build-antt-wheel.sh) stages the binding und
 
 The [release profile](../native/Cargo.toml) keeps integer overflow checks enabled. The verifier wheel includes the project license and notice plus the upstream Rattle notices. The native wheel includes the AnTT and Rattle notices staged by the setup script.
 
-The [current acceptance set](ir-rules.md#coverage-and-trust) has 37 modules. For extended replay set `PYRATTLE_CHECK_EXAMPLES` and use both scripts from the same revision. Build outputs and constraints are local artifacts. Generate a fresh set for each target.
+The [current acceptance set](ir-rules.md#coverage-and-trust) has 40 modules. For extended replay set `PYRATTLE_CHECK_EXAMPLES` and use both scripts from the same revision. Build outputs and constraints are local artifacts. Generate a fresh set for each target.
 
 An earlier Linux x86-64 smoke test exercised an 11-module suite on Debian under QEMU. This historical run provides no native x86-64 result or Linux coverage for the expanded suite.

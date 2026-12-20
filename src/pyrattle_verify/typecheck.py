@@ -15,6 +15,18 @@ def _predicate_checks(tree: ast.Module):
     """Callable[..., bool] alone leaves lambda parameters unknown to a type checker."""
     lines: list[str] = []
     spans: dict[int, tuple[int, int]] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.module in {
+            "decimal",
+            "datetime",
+            "typing",
+        }:
+            lines.append(ast.unparse(stmt))
+        if isinstance(stmt, ast.ClassDef) and any(
+            isinstance(base, ast.Name) and base.id in {"Enum", "StrEnum", "IntEnum"}
+            for base in stmt.bases
+        ):
+            lines.append(f"from checked import {stmt.name}")
     targets = [(n, None) for n in tree.body if isinstance(n, ast.FunctionDef)]
     for cls in tree.body:
         if isinstance(cls, ast.ClassDef) and any(
@@ -109,7 +121,9 @@ def check_types(source: str, tree: ast.Module, *, siblings=()):
                     dep.source, encoding="utf-8"
                 )
             lines = [
-                "from linked import checked" if line == "import checked" else line
+                "from linked import checked"
+                if line == "import checked"
+                else line.replace("from checked import ", "from linked.checked import ")
                 for line in lines
             ]
         checked = package / "checked.py"
@@ -159,7 +173,7 @@ def check_types(source: str, tree: ast.Module, *, siblings=()):
             line, column = region["startLine"], region.get("startColumn", 1)
             predicate = location["artifactLocation"]["uri"].endswith("predicates.py")
             if predicate:
-                line, column = spans[line]
+                line, column = spans.get(line, (line, column))
             diagnostics.append(
                 {
                     "rule": result["ruleId"],

@@ -76,7 +76,7 @@ To try the example above, replace the example path with `checkout.py`. See [whee
 | At import | Outermost `@verified` triggers module verification and enforces the supported runtime boundary. Deploy the verification tools if you keep it. |
 | At call time | Plain `@requires` and `@ensures` check concrete values and raise `ContractError`. A CI-only setup can ship these predicates without the proof toolchain. Preserve any type, validation and alias assumptions at the application boundary. |
 
-For project checks, select the code you intend to verify. This repository lists its 37 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
+For project checks, select the code you intend to verify. This repository lists its 40 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
 
 ```toml
 [tool.pyrattle]
@@ -86,6 +86,12 @@ wp_only = false
 ```
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
+
+## Standard Python types
+
+[Order transitions](examples/enums_fsm.py) use `StrEnum`, `Literal` and `match`. [Booking windows](examples/temporal.py) check calendar bounds, UTC timestamps and the order of interval endpoints. [Money](examples/money_decimal.py) uses `Annotated[Decimal, Field(decimal_places=2)]`. When splitting a bill, the checker proves that all shares plus the remainder account for every cent.
+
+The [type models](docs/capabilities.md#standard-python-type-models) project these values into integers. The trusted Python frontend checks units and emits domain obligations. AnTT checks the resulting IR. Use `@verified` to enforce the same input domain at runtime.
 
 ## Rattle and PyRattle
 
@@ -134,7 +140,7 @@ The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237
 
 ## Reproduce the proofs
 
-The acceptance gate checks **96 of 96 functions in 37 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **448 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
+The acceptance gate checks **105 of 105 functions in 40 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **475 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
 
 ```sh
 out=$(mktemp -d)

@@ -41,6 +41,18 @@ The following are design targets, not current guarantees.
 5. **Concurrency.** Model atomic transitions, interleavings, lock order and cancellation for a restricted API. Prove the correspondence to the actual runtime separately. Arbitrary CPython callbacks, native extensions and scheduling are outside this boundary.
 6. **Execution guarantees.** Rattle connects its MIR to a machine model with a verified backend. Equivalent guarantees for Python would require verified execution of the supported subset or a different trusted base covering CPython and its dependencies. The AST alone cannot establish them.
 
+## Standard Python type models
+
+The [projection registry](../src/pyrattle_verify/models/) translates a private AST after type checking. It records units and domains before erasing types. Input bounds become hypotheses. Constructor fields, arithmetic range checks and result bounds become proof obligations. The same domains guard exact Python values at the `@verified` boundary. This translation belongs to the trusted frontend. The [AnTT core](../src/pyrattle_verify/wp_checker.py) only sees its existing primitives.
+
+| Domain | Representation and supported operations |
+|---|---|
+| [Enum, IntEnum, StrEnum and Literal](../examples/enums_fsm.py) | Distinct literal members map in declaration order to tags from zero through K − 1. Use equality, inequality and value patterns. Integer enum values need not equal the tags. Literal strings or integers must form a homogeneous, ordered domain. Aliases, custom enum behavior and comparisons across domains are rejected. |
+| [Dates and durations](../examples/temporal.py) | A date uses its ordinal. UTC datetimes use signed microseconds since 1970-01-01. Durations use signed microseconds, including negative sub-day values. Date arithmetic uses the normalized whole-day component. The checker verifies representable ranges before returning a result. Only the standard UTC singleton is accepted. |
+| [Fixed Decimal](../examples/money_decimal.py) | Declare one scale per function with `Field(decimal_places=s)`, where 0 ≤ s ≤ 18. The absolute integer coefficient must be below 10¹⁸. Use string literals, addition, subtraction, multiplication by integers and comparisons. Direct Decimal floor division and remainder require nonnegative dividends and positive divisors. For a split in minor units use `int(amount * 100)` at scale 2, then integer DivMod. |
+
+The projected fragment supports direct functions and frozen records. Use named imports and inline annotations. Keep division and symbolic products in straight-line scalar functions. State bounds on the product when the arithmetic tactic needs them. Fixed-point evaluation at the verified boundary uses a local decimal context with precision 60 and traps inexact arithmetic. The guard rejects nonfinite values, floats and excess fractional digits, including trailing zeroes. Pydantic's own decimal and datetime checks can accept a wider domain. The subscription example also rejects non-UTC timestamps in its after-validator. Clients calling ordinary undecorated functions must establish these conditions themselves.
+
 ## Pydantic v2
 
 The checker reads a restricted schema from Python AST. [Direct model programs](ir-rules.md#model-constructors) support cross-field guards, read-only lists, nullable integers and validated model results. A Pydantic parameter bound becomes an assumption at function entry and an obligation at each checked call. A return bound is a goal before it can be used by a caller. It is possible to write a checked module with no PyRattle imports. See [quantity](../examples/quantity.py) and [payment](../examples/payment.py).

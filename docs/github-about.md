@@ -10,4 +10,4 @@ Rattle-style formal verification for Python with AnTT. Check contracts, loops an
 
 ## Release summary
 
-PyRattle uses AnTT, the proof checker behind Anthropic’s Rattle, to verify contracts on a restricted subset of typed Python before deployment. It can check that a handler commits a transaction before sending a webhook, assuming the adapter honors its declared contracts. The example suite covers 96 functions across 37 modules, with replayable proofs for the emitted intermediate representation and JSON diagnostics for developers and AI agents.
+PyRattle uses AnTT, the proof checker behind Anthropic’s Rattle, to verify contracts on a restricted subset of typed Python before deployment. It can check that a handler commits a transaction before sending a webhook, assuming the adapter honors its declared contracts. The example suite covers 105 functions across 40 modules, with replayable proofs for the emitted intermediate representation and JSON diagnostics for developers and AI agents.

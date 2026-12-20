@@ -8,6 +8,8 @@ import ast
 from dataclasses import dataclass, field
 from typing import Any, NoReturn, override
 
+from .models import Boundary
+
 _ALLOWED = {
     "typing": {"Protocol", "Self", "Literal", "Annotated", "Optional"},
     "pydantic": {
@@ -347,6 +349,7 @@ class Layout:
     records: dict[str, str] = field(default_factory=dict)
     columns: dict[str, Column] = field(default_factory=dict)
     validations: list[dict[str, str | int]] = field(default_factory=list)
+    boundary: Boundary | None = None
     model_wp: bool = False
     result_model: str | None = None
     result_fields: dict[str, Column] = field(default_factory=dict)

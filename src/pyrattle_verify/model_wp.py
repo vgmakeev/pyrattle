@@ -139,6 +139,13 @@ def declarations(fn, names, first, targets):
                     i,
                     lambda arm, scope: visit([*arm, *rest], scope),
                 )
+            case ir.Assert(claims):
+                child = visit()
+                checks = [assertion(c, env) for c in claims]
+                return Program(
+                    f"(check {conjunction(checks)} {child.term})",
+                    f"({evidence(len(checks), tactic)}, (λ checked{i}. {child.proof}))",
+                )
             case ir.Construct(model, values) if model == info.result_model:
                 parts = [
                     component(col.kind, v, env)

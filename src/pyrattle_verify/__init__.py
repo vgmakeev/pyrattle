@@ -3,9 +3,11 @@
 import ast
 import inspect
 import operator
+import os
 import subprocess
 import warnings
 from collections.abc import Callable
+from contextlib import nullcontext
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 from pathlib import Path
@@ -117,27 +119,28 @@ class VerificationError(RuntimeError):
     """The source could not be verified at import time."""
 
 
-@lru_cache(maxsize=32)
-def _verify_module(
-    source: str,
-    siblings: tuple[Dependency, ...] = (),
-) -> dict[tuple[str, int], tuple[Layout, frozenset[str]]]:
-    from .backend import check_source
+def _verify_on_import() -> bool:
+    raw = os.environ.get("PYRATTLE_VERIFY_ON_IMPORT", "1").strip().lower()
+    return raw not in {"0", "false", "off", "no"}
 
-    report, functions = check_source(source, require_ir=True, siblings=siblings)
-    if report["status"] != "proven":
-        raise VerificationError(str(report))
-    for warning in report.get("warnings", ()):
-        warnings.warn(
-            f"{warning['function']} [{warning['rule']}] {warning['message']}",
-            stacklevel=3,
-        )
+
+def _module_entries(
+    source: str,
+    functions: Any,
+    siblings: tuple[Dependency, ...],
+) -> dict[tuple[str, int], tuple[Layout, frozenset[str]]]:
     # Cache source facts only. Separate imports of the same text have distinct globals.
     tree = ast.parse(source)
     definitions = {
         n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))
     }
     models = {name for name, n in definitions.items() if isinstance(n, ast.ClassDef)}
+    models.update(
+        a.name
+        for n in tree.body
+        if isinstance(n, ast.ImportFrom) and n.module in {"enum", "datetime", "decimal"}
+        for a in n.names
+    )
     dependencies = {}
     for name, node in definitions.items():
         # Read call targets, not arbitrary loads of locals named like helpers.
@@ -172,6 +175,44 @@ def _verify_module(
     }
 
 
+@lru_cache(maxsize=32)
+def _verify_module(
+    source: str,
+    siblings: tuple[Dependency, ...] = (),
+) -> dict[tuple[str, int], tuple[Layout, frozenset[str]]]:
+    from .backend import check_source
+
+    report, functions = check_source(source, require_ir=True, siblings=siblings)
+    if report["status"] != "proven":
+        raise VerificationError(str(report))
+    for warning in report.get("warnings", ()):
+        warnings.warn(
+            f"{warning['function']} [{warning['rule']}] {warning['message']}",
+            stacklevel=3,
+        )
+    return _module_entries(source, functions, siblings)
+
+
+@lru_cache(maxsize=32)
+def _shield_module(
+    source: str,
+    siblings: tuple[Dependency, ...] = (),
+) -> dict[tuple[str, int], tuple[Layout, frozenset[str]]]:
+    """Parse verified layouts without invoking AnTT/ty/Ruff (for CI-verified runtimes)."""
+    from .standalone import prepare
+
+    tree = ast.parse(source)
+    external: dict[str, Any] = {}
+    if siblings:
+        from .linking import link
+
+        tree, external = link(tree, siblings)
+    functions = [
+        f for f in prepare(tree, external=external) if f.node.name not in external
+    ]
+    return _module_entries(source, functions, siblings)
+
+
 def _check_field(key: str, value: object, col: Column):
     if col.kind == "list[int]":
         if type(value) is not list or any(type(v) is not int for v in value):
@@ -199,7 +240,11 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     try:
         source = path.read_text(encoding="utf-8")
         siblings = sibling_sources(path, source)
-        checked = _verify_module(source, siblings)
+        checked = (
+            _verify_module(source, siblings)
+            if _verify_on_import()
+            else _shield_module(source, siblings)
+        )
     except ModuleNotFoundError as e:
         raise VerificationError("Install pyrattle-verify[verify] for @verified") from e
     except (
@@ -256,6 +301,12 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
         mutable: dict[int, str] = {}
         for key, value in bound.arguments.items():
             domain = parameters[key]
+            if (
+                info.boundary
+                and key not in info.records
+                and info.boundary.guard(key, value, namespace)
+            ):
+                continue
             if key in info.ports:
                 from .protocols import Adapter
 
@@ -295,8 +346,14 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                 fields = {
                     k: getattr(value, k) for k in kind.model_fields if hasattr(value, k)
                 }
-                bound.arguments[key] = kind.model_validate(fields, strict=True)
-        result = fn(*bound.args, **bound.kwargs)
+                if info.boundary:
+                    info.boundary.guard(key, value, namespace)
+                with info.boundary.context() if info.boundary else nullcontext():
+                    bound.arguments[key] = kind.model_validate(fields, strict=True)
+        with info.boundary.context() if info.boundary else nullcontext():
+            result = fn(*bound.args, **bound.kwargs)
+        if info.boundary:
+            info.boundary.guard("result", result, namespace)
         if info.output.bounds:
             _check_field("result", result, info.output)
         return result

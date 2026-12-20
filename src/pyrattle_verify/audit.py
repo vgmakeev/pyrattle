@@ -43,8 +43,10 @@ class Edit:
 
     def describe(self):
         before, after = ast.unparse(self.node), ast.unparse(self.replacement)
-        if self.kind == "swap-assignments":
+        if self.kind in {"swap-assignments", "swap-calls"}:
             before, after = f"{before} / {after}", f"{after} / {before}"
+        elif self.kind == "drop-call":
+            after = "<removed>"
         return {
             "kind": self.kind,
             "line": self.node.lineno,
@@ -53,7 +55,13 @@ class Edit:
         }
 
     def apply(self, source: str) -> str:
-        if self.kind == "swap-assignments":
+        if self.kind == "drop-call":
+            node = self.node
+            assert node.end_lineno is not None
+            lines = source.encode().split(b"\n")
+            del lines[node.lineno - 1 : node.end_lineno]
+            return b"\n".join(lines).decode()
+        if self.kind in {"swap-assignments", "swap-calls"}:
             # Replace the later statement first to preserve the first offset.
             source = Edit("replace", self.replacement, self.node).apply(source)
         # CPython source columns are UTF-8 byte offsets. Keep the module,
@@ -129,6 +137,15 @@ def edits(node: ast.AST, boolean: bool) -> Iterator[Edit]:
                 yield Edit("constant-return", node.value, ast.Constant(value=value))
 
 
+def _is_effect_call(stmt: ast.stmt) -> bool:
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+        return False
+    return not (
+        isinstance(stmt.value.func, ast.Name)
+        and stmt.value.func.id in {"invariant", "decreases"}
+    )
+
+
 def mutations(node: ast.FunctionDef, boolean: bool):
     for a, b in zip(node.body, node.body[1:], strict=False):
         if (
@@ -137,8 +154,22 @@ def mutations(node: ast.FunctionDef, boolean: bool):
             and ast.dump(a) != ast.dump(b)
         ):
             yield Edit("swap-assignments", a, b)
+        elif _is_effect_call(a) and _is_effect_call(b) and ast.dump(a) != ast.dump(b):
+            yield Edit("swap-calls", a, b)
     seen = set()
     for stmt in node.body:
+        if len(node.body) > 1 and _is_effect_call(stmt):
+            drop = Edit("drop-call", stmt, ast.Pass())
+            key = (
+                drop.node.lineno,
+                drop.node.col_offset,
+                drop.node.end_lineno,
+                drop.node.end_col_offset,
+                ast.dump(drop.replacement),
+            )
+            if key not in seen:
+                seen.add(key)
+                yield drop
         for edit in edits(stmt, boolean):
             key = (
                 edit.node.lineno,

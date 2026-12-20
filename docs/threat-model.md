@@ -38,6 +38,13 @@ whole source at decoration time and caches successful analysis by source
 text in this process. It uses the function's qualified name and first line
 to find its signature. This assumes the loaded code matches that source.
 
+Setting `PYRATTLE_VERIFY_ON_IMPORT=0` (or `off`/`false`) skips import-time
+AnTT, ty and Ruff invocation while still parsing layouts via the pure-Python
+frontend and enforcing the full runtime safety shield (exact types, disjoint
+mutable arguments, strict model re-validation, `Protocol` adapter contracts,
+and dependency pinning). Use this mode only when CI has already verified the
+exact deployed source with `pyrattle check`.
+
 Each wrapper keeps its own expected references to reachable module functions,
 model classes, supported builtins and markers. It compares identities at
 entry, before calling application code. Replacing a helper, including a

@@ -370,10 +370,18 @@ each fixture and requires zero path obligations.
 ### Protocol clients
 
 The [protocol reader](../src/pyrattle_verify/protocols.py) accepts a single
-adapter parameter with named integer fields. Methods use positional integer
-arguments and return `None`, `int` or `int | None`. The adapter state is the
-tuple of fields in declaration order. The result, when present, precedes the
-updated tuple. A nullable result has type `Option ℤ`.
+adapter parameter with named scalar fields. The [projection pass](../src/pyrattle_verify/models/lowering.py)
+checks the units of positional arguments and returned values before erasing
+the types. Methods can accept and return standard projected scalars, refined
+integers and named Pydantic records of scalar fields. They can also return
+`None` or `int | None`. A nullable result has type `Option ℤ`.
+
+[Call sites](../src/pyrattle_verify/models/calls.py) expand each record in
+declaration order. The output tuple contains the result components followed
+by the new adapter state. Field bounds and recognized model validators enter
+the method precondition for arguments and its guarantees for results. State
+domains apply before and after every method call. See [mixed signatures](../examples/protocol_models.py)
+and the [boundary and mutation tests](../tests/test_protocol_models.py).
 
 The [encoder](../src/pyrattle_verify/protocol_wp.py) binds one implementation
 parameter per method and one hypothesis that the method preserves its contract
@@ -406,22 +414,22 @@ The `division` ruleset handles constant-divisor bounds for fees and halves.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 105 distinct functions across 40 modules.
-The 34 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 107 distinct functions across 41 modules.
+The 36 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
-`enums_fsm.py`, `temporal.py` and `money_decimal.py` go directly
+`enums_fsm.py`, `temporal.py`, `money_decimal.py` and `protocol_models.py` go directly
 through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 475
+file path to keep the replayed artifact. The current bundle contains 481
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 261,557 bytes as the replayed file. Its SHA-256
-was `18ae7d69d066ef8210766e286ec947d6f036a7ea0eae49da2e08c936935af153`.
+11 and 73 produced the same 268,345 bytes as the replayed file. Its SHA-256
+was `2ea592ca108c8102d7e5e782ecfdf3a30add99a981d3fa15fad5567a8a18c753`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 

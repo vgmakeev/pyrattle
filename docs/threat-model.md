@@ -25,7 +25,7 @@ claim about generated machine code.
 |---|---|
 | Source and toolchain | The files, Python interpreter, packages, import paths, native binding and tools belong to the intended build and remain unchanged during verification and use. |
 | ty | Checks the module and separately typed contract lambdas. The checker rejects ty directives and ignores type-ignore comments. Static types alone do not enforce input values. |
-| Ruff | Every check runs the [isolated Ruff gate](../src/pyrattle_verify/shield.py) with suppression comments disabled. A missing binary or unreadable verdict blocks success. The selected rules reject mutable defaults, exec/eval, globals, star imports, bare or silent exception handlers and blanket type ignores. Ruff uses E722 for bare except (formerly B001). AST checks also reject nonlocal, Any and cast. These checks target specific Python hazards and provide no general purity proof. |
+| Ruff | Every fresh check runs the [isolated Ruff gate](../src/pyrattle_verify/shield.py) with suppression comments disabled. A missing binary or unreadable verdict blocks success. The selected rules reject mutable defaults, exec/eval, globals, star imports, bare or silent exception handlers and blanket type ignores. Ruff uses E722 for bare except (formerly B001). AST checks also reject nonlocal, Any and cast. These checks target specific Python hazards and provide no general purity proof. |
 | Python frontend | Parsing, name resolution, schema extraction, lowering, arithmetic and heap representations, effect analysis, domain checks, and encoding the intended premises and conclusions are trusted. A translation bug can lead to a proof of a different program. |
 | AnTT | The main kernel, mounted libraries, native natural arithmetic, PyO3 bridge and report checks are trusted. The [acceptance gate](../src/pyrattle_verify/backend.py) requires every expected goal to be kernel checked, without holes, axioms or assumed dependencies. Optional Z3 helps search for witnesses. It cannot certify a successful WP proof. |
 | Pydantic and CPython | We assume normal execution of the checked source, standard builtins and decorators, exact primitive types and Pydantic v2 validation consistent with the recognized schema. |
@@ -38,12 +38,14 @@ whole source at decoration time and caches successful analysis by source
 text in this process. It uses the function's qualified name and first line
 to find its signature. This assumes the loaded code matches that source.
 
+The nearest enclosing `pyproject.toml` can set `[tool.pyrattle] verify_on_import = false`.
+The default is true. An explicit `PYRATTLE_VERIFY_ON_IMPORT` value takes precedence.
 Setting `PYRATTLE_VERIFY_ON_IMPORT=0` (or `off`/`false`) skips import-time
 AnTT, ty and Ruff invocation while still parsing layouts via the pure-Python
 frontend and enforcing the full runtime safety shield (exact types, disjoint
 mutable arguments, strict model re-validation, `Protocol` adapter contracts,
 and dependency pinning). Use this mode only when CI has already verified the
-exact deployed source with `pyrattle check`.
+exact deployed source with `pyrattle check --no-cache`.
 
 Each wrapper keeps its own expected references to reachable module functions,
 model classes, supported builtins and markers. It compares identities at
@@ -71,6 +73,21 @@ That result relies on Pydantic implementing the declared schema. The
 proof does not cover malformed external data, arbitrary validators or the
 implementation of JSON parsing. A frozen model can still hold a mutable list.
 Model list fields are read-only during a verified call.
+
+## Local report cache
+
+The [CLI cache](../src/pyrattle_verify/cache.py) is disabled by default. Enable
+it with `--cache` or `cache = true` in `[tool.pyrattle]`. The CLI flag takes
+precedence. The local `.pyrattle_cache/` directory stores successful JSON
+reports. The SHA-256 key includes the source with normalized line endings,
+direct sibling sources and names, check flags, interpreter and tool versions,
+the verifier sources, the native binding and mounted AnTT library contents.
+
+A hit trusts the local filesystem and prior report. It skips ty, Ruff and
+the kernel. A directory reports `cached: true` only if every selected module
+was served from cache. Never accept a cache supplied by an untrusted checkout.
+For fresh evidence use `--no-cache`. Emission, audit and import verification
+bypass this disk cache. The certificate gate replays fresh proofs.
 
 ## Protocol adapters
 

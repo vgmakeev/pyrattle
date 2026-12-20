@@ -84,7 +84,17 @@ def search(
     used = {name for t in terms for name in _variables(t)}
     active = [name for name in names if name in used]
     defaults = dict.fromkeys(names, 0)
-    for row in islice(product(values, repeat=len(active)), 4096):
+    # Eliminate impossible individual field values before multiplying domains.
+    # Otherwise even a few positive fields exhaust the budget varying the tail.
+    domains = dict.fromkeys(active, values)
+    if claim is None:
+        for fact in facts:
+            variables = set(_variables(fact))
+            if len(variables) == 1:
+                key = next(iter(variables))
+                if key in domains:
+                    domains[key] = [v for v in domains[key] if fact.evaluate({key: v})]
+    for row in islice(product(*domains.values()), 4096):
         env = defaults | dict(zip(active, row, strict=True))
         if all(t.evaluate(env) for t in facts) and (
             claim is None or not claim.evaluate(env)

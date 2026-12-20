@@ -75,7 +75,7 @@ jobs:
           uv build --wheel
           ./scripts/check-wheel.sh dist/pyrattle_verify-*.whl dist/pyrattle_antt-*.whl
       - name: Verify all modules and replay the standalone WP proof
-        run: PYRATTLE_WP_BUNDLE="$PWD/dist/wp-all.antt" ./scripts/check-certificates.sh
+        run: PYRATTLE_WP_BUNDLE="$PWD/dist/wp-all.antt" ./scripts/check-certificates.sh --no-cache
       - name: Compare the pinned parity matrix
         run: uv run --no-sync python -m scripts.rattle_port.parity --check
       - name: Run verifier tests, including optional Z3 cases

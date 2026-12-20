@@ -240,6 +240,11 @@ def trial(source: str, edit: Edit, fn: Function, mode: str, solver):
             edit.apply(source), z3_mode=mode, require_ir=True
         )
         if report["status"] == "proven":
+            if edit.kind in {"drop-call", "swap-calls"}:
+                return {
+                    "status": "survived",
+                    "reason": "The verified contract permits this change to the call sequence.",
+                }
             changed = next(f for f in functions if f.node.name == fn.node.name)
             return difference(fn, changed, solver)
         if report["status"] == "disproven":
@@ -249,14 +254,20 @@ def trial(source: str, edit: Edit, fn: Function, mode: str, solver):
                 "obligation": report["obligation"],
                 "inputs": report["inputs"],
             }
+        if report.get("kind") == "wp_obligation" and "failed_goal" in report:
+            return {
+                "status": "wp_rejected",
+                "failure": report["function"],
+                "failed_goal": report["failed_goal"],
+                "obligation": report["kind"],
+                "reason": report.get("reason", "WP proof rejected"),
+            }
         return {
-            "status": "unsupported"
-            if report["status"] == "unsupported"
-            else "inconclusive",
+            "status": "inconclusive",
             "reason": report.get("reason", report["status"]),
         }
     except (ValueError, SyntaxError, RecursionError) as exc:
-        return {"status": "unsupported", "reason": str(exc)}
+        return {"status": "inconclusive", "reason": str(exc)}
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"status": "inconclusive", "reason": str(exc)}
 
@@ -333,7 +344,7 @@ def audit(source: str, mode: str, limit: int):
         status = "no_findings"
         if not rows or truncated or counts["inconclusive"] or counts["unsupported"]:
             status = "incomplete"
-        if counts["weak_spec"]:
+        if counts["weak_spec"] or counts["survived"]:
             status = "weak_spec"
         definition = definitions[name]
         posts = [
@@ -372,7 +383,7 @@ def audit(source: str, mode: str, limit: int):
     status = "no_findings"
     if not audited or any(row["status"] == "incomplete" for row in audited):
         status = "incomplete"
-    if totals["weak_spec"]:
+    if totals["weak_spec"] or totals["survived"]:
         status = "weak_spec"
     return {
         **result,
@@ -385,5 +396,5 @@ def audit(source: str, mode: str, limit: int):
             "AnTT kernel and native extensions",
             *report.get("assumptions", []),
         ],
-        "scope": "Differences in modeled return values. No application code executed.",
+        "scope": "Modeled return differences and verified changes to call sequences. No application code executed.",
     }

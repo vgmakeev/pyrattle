@@ -23,16 +23,12 @@ class Port:
         self.laws = []
         for i, (key, m) in enumerate(self.model.methods.items()):
             fn = f"method{i}"
-            typ = conjunction(
-                (
-                    ["Option ℤ" if m.result == "int | None" else "ℤ"]
-                    if m.result != "None"
-                    else []
-                )
-                + ["ℤ"] * len(self.fields)
-            )
+            outputs = [
+                "Option ℤ" if m.result == "int | None" else "ℤ" for _ in m.outputs
+            ]
+            typ = conjunction(outputs + ["ℤ"] * len(self.fields))
             self.methods[self.owner + "." + key] = (fn, typ, m)
-            xs = [f"u{k}" for k in range(len(self.fields) + len(m.args))]
+            xs = [f"u{k}" for k in range(len(self.fields) + len(m.inputs))]
             args = " ".join(xs)
             self.signature.append(f"({fn} : ({args} : ℤ) → {typ})")
             self.impls.append(fn)
@@ -41,15 +37,13 @@ class Port:
             self.laws.append((law, f"(({args} : ℤ) → {pre} → {post})"))
 
     def contract(self, m, args, r):
-        env = dict(
-            zip(["self." + k for k in self.model] + list(m.args), args, strict=True)
-        )
+        env = dict(zip(["self." + k for k in self.model] + m.inputs, args, strict=True))
         pre = [assertion(c, env) for p in m.pre for c in p.claims]
-        out = project(r, len(self.fields) + int(m.result != "None"))
+        out = project(r, len(self.fields) + len(m.outputs))
         new = env | {"old_self." + k: env["self." + k] for k in self.model}
-        if m.result != "None":
+        for slot in m.outputs:
             value = out.pop(0)
-            new["result"] = (
+            new[slot] = (
                 f"({self.names['value']} {value})"
                 if m.result == "int | None"
                 else value
@@ -75,9 +69,11 @@ class Port:
         if isinstance(step, ir.Assign):
             if m.result == "None":
                 raise OutsideFragment
-            scope[step.name] = (
-                Nullable(r + ".0") if m.result == "int | None" else r + ".0"
-            )
+            for k, slot in enumerate(m.outputs):
+                output = f"{r}.{k}"
+                scope[step.name + slot.removeprefix("result")] = (
+                    Nullable(output) if m.result == "int | None" else output
+                )
         child = visit(scope)
         proof = evidence(sum(len(p.claims) for p in m.pre), "grind (linear)")
         law = self.laws[self.impls.index(fn)][0]

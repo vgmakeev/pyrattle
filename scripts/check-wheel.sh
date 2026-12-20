@@ -72,12 +72,12 @@ from pyrattle_verify import ensures
 def broken(a: int) -> int:
     return a
 PY
-pyrattle check rules.py --require-ir --json --z3 off --emit Rules.antt > good.json || {
+pyrattle check --no-cache rules.py --require-ir --json --z3 off --emit Rules.antt > good.json || {
     cat good.json >&2
     exit 1
 }
 code=0
-pyrattle check broken.py --require-ir --json --z3 off > bad.json || code=$?
+pyrattle check --no-cache broken.py --require-ir --json --z3 off > bad.json || code=$?
 if [ "$code" != 1 ]; then
     cat bad.json >&2
     exit 1

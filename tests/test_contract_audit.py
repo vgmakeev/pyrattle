@@ -229,23 +229,80 @@ def test_protocol_call_mutations_generate_swap_and_drop_and_fail_wp():
     source = (EX / "framework_boundaries.py").read_text()
     tree = ast.parse(source)
     settle = next(
-        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "settle_and_notify"
+        n
+        for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "settle_and_notify"
     )
     edits = list(mutations(settle, False))
     swaps = [e for e in edits if e.kind == "swap-calls"]
     drops = [e for e in edits if e.kind == "drop-call"]
     assert any(
-        "commit_tx" in e.describe()["before"] and "notify_webhook" in e.describe()["before"]
+        "commit_tx" in e.describe()["before"]
+        and "notify_webhook" in e.describe()["before"]
         for e in swaps
     )
     drop_commit = next(e for e in drops if "commit_tx" in e.describe()["before"])
     swap_commit_notify = next(
         e
         for e in swaps
-        if "commit_tx" in e.describe()["before"] and "notify_webhook" in e.describe()["before"]
+        if "commit_tx" in e.describe()["before"]
+        and "notify_webhook" in e.describe()["before"]
     )
     for edit in (drop_commit, swap_commit_notify):
         report, _ = check_source(edit.apply(source), z3_mode="off", wp_only=True)
         assert report["status"] != "proven"
         assert any(d["kind"] == "wp_obligation" for d in report["diagnostics"])
 
+
+PROTOCOL = """from typing import Protocol
+from pyrattle_verify import requires, ensures, verified
+
+class Session(Protocol):
+    phase: int
+
+    @requires(lambda self: self.phase == 0)
+    @ensures(lambda self: self.phase == 1)
+    def start(self) -> None: ...
+
+    @requires(lambda self: self.phase == 1)
+    @ensures(lambda self: self.phase == 2)
+    def finish(self) -> None: ...
+
+@verified
+@requires(lambda session: session.phase == 0)
+@ensures(lambda session, result: session.phase == 2 and result == 8)
+def process(session: Session) -> int:
+    session.start()
+    session.finish()
+    return 8
+"""
+
+
+@pytest.mark.parametrize("strong", [True, False])
+def test_protocol_audit_effects(tmp_path, capsys, strong):
+    file = tmp_path / "session.py"
+    source = PROTOCOL
+    if not strong:
+        source = (
+            source.replace("session.phase == 2 and ", "")
+            .replace("    @requires(lambda self: self.phase == 1)\n", "")
+            .replace("    @requires(lambda self: self.phase == 0)\n", "")
+        )
+    file.write_text(source)
+    report = run(file, capsys, 0 if strong else 1)
+    assert report["status"] == ("no_findings" if strong else "weak_spec")
+    effects = [
+        m
+        for m in report["functions"][0]["mutations"]
+        if m["kind"] in {"drop-call", "swap-calls"}
+    ]
+    assert len(effects) == 3
+    assert {m["status"] for m in effects} == {"wp_rejected" if strong else "survived"}
+    assert "inconclusive" not in report["counts"]
+    if strong:
+        assert all(
+            m["obligation"] == "wp_obligation" and m["failed_goal"] >= 0
+            for m in effects
+        )
+    else:
+        assert sum(d["kind"] == "survived" for d in report["diagnostics"]) == 3

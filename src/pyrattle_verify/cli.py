@@ -2,12 +2,13 @@ import argparse
 import ast
 import json
 import subprocess
-import tomllib
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from . import cache as reports_cache
 from .backend import check_source
+from .config import configuration, local_policy
 from .linking import dependencies
 from .shield import diagnose
 
@@ -51,6 +52,7 @@ def check(
     wp_only=False,
     require_ir=True,
     audit_limit=None,
+    cache=None,
 ):
     source = ""
     try:
@@ -61,17 +63,36 @@ def check(
             from .audit import audit
 
             return diagnose(audit(source, mode, audit_limit))
+        siblings = dependencies(path, source)
+        store = None
+        if emit is None and cache is not False:
+            if isinstance(cache, reports_cache.ReportCache):
+                store = cache
+            else:
+                root, policy = local_policy(path)
+                if cache is True or (cache is None and policy.get("cache", False)):
+                    store = reports_cache.open_cache(root)
+        entry = (
+            store.entry(source, siblings, (mode, require_ir, wp_only, discover))
+            if store
+            else None
+        )
+        if entry and (hit := reports_cache.read(entry)):
+            return hit
         report, _ = check_source(
             source,
             emit,
             z3_mode=mode,
             require_ir=require_ir,
             wp_only=wp_only,
-            siblings=dependencies(path, source),
+            siblings=siblings,
         )
         report["coverage_required"] = (
             "wp" if wp_only else "whole-function" if require_ir else "paths"
         )
+        report["cached"] = False
+        if entry:
+            reports_cache.write(entry, report)
         return report
     except (ValueError, SyntaxError, RecursionError) as e:
         tree = None
@@ -94,20 +115,9 @@ def exit_code(report: dict[str, Any]) -> int:
 
 
 def settings(root: Path):
-    file = root / "pyproject.toml"
-    if not file.exists():
-        return {}, None
-    tools = tomllib.loads(file.read_text(encoding="utf-8")).get("tool", {})
-    if not isinstance(tools, dict):
-        raise TypeError("Expected a [tool] table in pyproject.toml")
-    config = tools.get("pyrattle")
+    config = configuration(root)
     if config is None:
         return {}, None
-    if not isinstance(config, dict) or set(config) - {"include", "strict", "wp_only"}:
-        raise ValueError("Expected [tool.pyrattle] with include, strict and wp_only")
-    for key in ("strict", "wp_only"):
-        if type(config.get(key, False)) is not bool:
-            raise ValueError(f"tool.pyrattle.{key} must be a boolean")
     include = config.get("include", ["**/*.py"])
     if not isinstance(include, list) or not include:
         raise ValueError("tool.pyrattle.include needs a nonempty list of patterns")
@@ -137,7 +147,13 @@ def settings(root: Path):
 
 
 def project(
-    root: Path, mode: str, *, require_ir=True, audit_limit=None, wp_only=False
+    root: Path,
+    mode: str,
+    *,
+    require_ir=True,
+    audit_limit=None,
+    wp_only=False,
+    cache=None,
 ) -> tuple[dict[str, Any], int]:
     reports: list[dict[str, Any]] = []
     try:
@@ -156,6 +172,10 @@ def project(
     strict = config.get("strict", selected is not None)
     wp_only = wp_only or (
         config.get("wp_only", False) and audit_limit is None and require_ir
+    )
+    use_cache = cache if cache is not None else config.get("cache", False)
+    store = (
+        reports_cache.open_cache(root) if use_cache and audit_limit is None else None
     )
     unmarked = []
     excluded = []
@@ -195,6 +215,7 @@ def project(
                 wp_only=wp_only,
                 require_ir=require_ir,
                 audit_limit=audit_limit,
+                cache=store or False,
             )
             if report is None:
                 unmarked.append(relative)
@@ -242,6 +263,7 @@ def project(
         result.update(
             wp_only=wp_only,
             modules=len(reports),
+            cached=bool(reports) and all(r.get("cached", False) for r in reports),
             ir_checked=[
                 f"{r['path']}:{name}"
                 for r in reports
@@ -285,6 +307,10 @@ def display(path: Path, report: dict[str, Any]):
             if missing := function["inputs_not_in_postconditions"]:
                 print("    inputs absent from postconditions: " + ", ".join(missing))
             for row in function["mutations"]:
+                if row["status"] == "survived":
+                    print(
+                        f"    {path}:{row['line']}  {row['kind']} survived: {row['before']}. {row['reason']}"
+                    )
                 if row["status"] == "weak_spec":
                     print(
                         f"    {path}:{row['line']}  {row['before']} -> {row['after']}"
@@ -337,6 +363,12 @@ def main(argv=None):
         help="Python module or directory (default: current directory)",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--cache",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Reuse successful local check reports (default off)",
+    )
     coverage = parser.add_mutually_exclusive_group()
     coverage.add_argument(
         "--require-ir",
@@ -383,6 +415,7 @@ def main(argv=None):
         report, code = project(
             args.file,
             args.z3,
+            cache=args.cache,
             require_ir=args.require_ir,
             audit_limit=audit_limit,
             wp_only=args.wp_only,
@@ -405,6 +438,7 @@ def main(argv=None):
             args.file,
             args.z3,
             args.emit,
+            cache=args.cache,
             wp_only=args.wp_only,
             require_ir=args.require_ir,
             audit_limit=audit_limit,
@@ -413,6 +447,10 @@ def main(argv=None):
         code = exit_code(report)
         if not args.json:
             display(args.file, report)
+    if audit_limit is None:
+        report.setdefault("cached", False)
+        for row in report.get("reports", ()):
+            row.setdefault("cached", False)
     if args.json:
         print(json.dumps({"schema_version": 1, **report}, ensure_ascii=False))
     return code

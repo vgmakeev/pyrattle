@@ -1,6 +1,10 @@
 #!/bin/sh
 # Run in a configured checkout. Recheck emitted proofs in a fresh process.
 set -eu
+if [ "$#" -gt 0 ] && [ "$*" != "--no-cache" ]; then
+    echo "Certificate replay requires --no-cache" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 run_checker_tool() {
     if [ "${PYRATTLE_INSTALLED:-0}" = 1 ]; then
@@ -11,13 +15,13 @@ run_checker_tool() {
 }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal
+for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal protocol_models
 do
-    run_checker_tool pyrattle check "examples/$example.py" --require-ir --json --z3 "${PYRATTLE_Z3:-off}" --emit "$out/$example.antt" >"$out/$example.json" || {
+    run_checker_tool pyrattle check --no-cache "examples/$example.py" --require-ir --json --z3 "${PYRATTLE_Z3:-off}" --emit "$out/$example.antt" >"$out/$example.json" || {
         cat "$out/$example.json" >&2
         exit 1
     }
-    run_checker_tool pyrattle check "examples/$example.py" --wp-only --json --z3 off >"$out/$example.wp" || {
+    run_checker_tool pyrattle check --no-cache "examples/$example.py" --wp-only --json --z3 off >"$out/$example.wp" || {
         cat "$out/$example.wp" >&2
         exit 1
     }
@@ -33,7 +37,7 @@ data = json.loads(report.read_text())
 if data["schema_version"] != 1 or data["status"] != "proven" or data["ir_unchecked"]:
     raise SystemExit(f"{report.stem} has incomplete coverage")
 direct = json.loads(report.with_suffix(".wp").read_text())
-if (direct["status"] != "proven" or not direct["wp_only"] or direct["obligations"]
+if (data["cached"] or direct["cached"] or direct["status"] != "proven" or not direct["wp_only"] or direct["obligations"]
     or direct["ir_unchecked"] or direct["ruff"] != "passed" or direct["ty"] != "passed"
     or set(direct["wp_checked"]) != set(data["ir_checked"])):
     raise SystemExit(f"{report.stem} direct WP coverage differs")
@@ -105,10 +109,10 @@ stack_loop.climb stack_loop.raise_top stack_loop.check_removals
 if lost := expected_steps - steps:
     raise SystemExit(f"Lost stack transition checks for {sorted(lost)}")
 print(f"{len(steps)} source-to-IR stack step checks replayed")
-if len(wp) != 105:
-    raise SystemExit(f"Expected 105 distinct WP proofs, got {len(wp)}")
+if len(wp) != 107:
+    raise SystemExit(f"Expected 107 distinct WP proofs, got {len(wp)}")
 print(f"{len(wp)} WP proofs replayed, matching IR coverage for every module")
-if len(reports) != 40 or functions != 105:
+if len(reports) != 41 or functions != 107:
     raise SystemExit("Unexpected fixture coverage")
 print(f"{functions} functions, {obligations} path obligations, {len(reports)} artifacts replayed")
 text, count = bundle(modules)

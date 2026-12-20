@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from ..schemas import reject
 from . import Boundary, Model, enums, temporal
+from .calls import Calls, Signature
 from .decimal import LIMIT, Fixed, fixed
 from .enums import Tags
 from .temporal import DATE, DAY, DELTA, TIME, TYPES
@@ -30,6 +31,8 @@ def compatible(a, b):
 class Registry:
     def __init__(self):
         self.imports: set[str] = set()
+        self.fields: dict[str, list[str]] = {}
+        self.methods: dict[tuple[str, str], Signature] = {}
         self.enums: dict[str, Tags] = {}
         self.records: dict[str, dict[str, Model]] = {}
 
@@ -65,7 +68,12 @@ class Registry:
             reject(value, "projected fields cannot have defaults")
         return model
 
-    def record(self, node):
+    def record(self, node, protocol):
+        self.fields[node.name] = [
+            s.target.id
+            for s in node.body
+            if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)
+        ]
         fields = self.records[node.name] = {}
         for stmt in node.body:
             if (
@@ -78,7 +86,7 @@ class Registry:
                     ast.Name("int", ast.Load()), stmt.annotation
                 )
                 stmt.value = None
-        if fields:
+        if fields and not protocol:
             expr = Lower(self, {"self." + k: v for k, v in fields.items()})
             for method in node.body:
                 if isinstance(method, ast.FunctionDef):
@@ -88,13 +96,19 @@ class Registry:
                                 guard.test, fields, self.imports
                             ) or expr.condition(guard.test)
 
-    def function(self, fn) -> Boundary | None:
+    def function(self, fn, owner=None) -> Boundary | None:
         slots = {}
+        bindings = {}
+        if owner:
+            bindings["self"] = owner
+            slots.update({"self." + k: v for k, v in self.records[owner].items()})
 
         def erase(key, ann):
             if model := self.annotation(ann):
                 slots[key] = model
                 return ast.copy_location(ast.Name("int", ast.Load()), ann)
+            if name(ann) in self.records:
+                bindings[key] = name(ann)
             for field, col in self.records.get(name(ann), {}).items():
                 slots[f"{key}.{field}"] = col
             return ann
@@ -102,8 +116,26 @@ class Registry:
         for arg in fn.args.args:
             arg.annotation = erase(arg.arg, arg.annotation)
         fn.returns = erase("result", fn.returns)
-        if not slots:
+        ports = {port for port, _ in self.methods}
+        signatures = [
+            sig
+            for call in ast.walk(fn)
+            if isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and (
+                sig := self.methods.get(
+                    (bindings.get(name(call.func.value)), call.func.attr)
+                )
+            )
+        ]
+        if not owner and not slots and ports.isdisjoint(bindings.values()):
             return None
+        if owner:
+            self.methods[owner, fn.name] = Signature(
+                [a.arg for a in fn.args.args[1:]], bindings, Boundary(slots)
+            )
+            if not slots:
+                return None
         protected = self.imports | self.enums.keys() | self.records.keys() | {"int"}
         for part in ast.walk(fn):
             if (
@@ -114,7 +146,16 @@ class Registry:
                 and part.arg in protected
             ):
                 reject(fn, "shadowed projection name")
-        expr = Lower(self, slots.copy())
+        scope = slots.copy()
+        for key, kind in bindings.items():
+            if owner and key == "self" or kind in ports:
+                scope.update(
+                    {
+                        "old_" + key + "." + field: v
+                        for field, v in self.records[kind].items()
+                    }
+                )
+        expr = Lower(self, scope, bindings, signatures)
         for decorator in fn.decorator_list:
             if isinstance(decorator, ast.Call):
                 for pred in decorator.args:
@@ -128,8 +169,9 @@ class Registry:
                                 ast.BoolOp(ast.And(), [*safety, pred.body]), pred.body
                             )
                         expr.pending = None
-        fn.body = expr.block(fn.body)
-        return Boundary(slots, expr.product)
+        if not owner:
+            fn.body = expr.block(fn.body)
+        return Boundary(slots, expr.product, decimal_context=expr.money is not None)
 
     def project(self, tree) -> dict[str, Boundary]:
         imports = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
@@ -139,7 +181,10 @@ class Registry:
             isinstance(n, ast.Subscript) and name(n.value) == "Literal"
             for n in ast.walk(tree)
         )
-        if not any(n.module in IMPORTS for n in imports) and (
+        if not any(
+            n.module in IMPORTS or any(a.name == "Protocol" for a in n.names)
+            for n in imports
+        ) and (
             not uses_literal
             or any(
                 isinstance(n, ast.Attribute)
@@ -182,7 +227,13 @@ class Registry:
                 if base in ENUMS & self.imports:
                     self.enums[node.name] = enums.enumeration(node, base)
                     continue
-                self.record(node)
+                self.record(node, base == "Protocol")
+                if base == "Protocol":
+                    for method in node.body:
+                        if isinstance(method, ast.FunctionDef):
+                            signature = self.function(method, node.name)
+                            if signature:
+                                boundaries[f"{node.name}.{method.name}"] = signature
             if isinstance(node, ast.FunctionDef):
                 phase = 2
                 if boundary := self.function(node):
@@ -194,12 +245,19 @@ class Registry:
 
 
 class Lower:
-    def __init__(self, registry: Registry, slots):
+    def __init__(self, registry: Registry, slots, bindings=None, signatures=()):
+        self.calls = Calls(registry, bindings or {})
         self.registry = registry
         self.slots = slots
         self.pending: list[ast.Assert] | None = None
         self.product = False
         scales = {m.scale for m in slots.values() if isinstance(m, Fixed)}
+        scales.update(
+            m.scale
+            for sig in signatures
+            for m in sig.boundary.slots.values()
+            if isinstance(m, Fixed)
+        )
         if len(scales) > 1:
             raise ValueError("mixed Decimal scales require explicit conversion")
         self.money = Fixed("Decimal", -LIMIT, LIMIT, scales.pop()) if scales else None
@@ -344,7 +402,7 @@ class Lower:
             case ast.Attribute(value=ast.Name(id=owner), attr=key) if (
                 f"{owner}.{key}" in self.slots
             ):
-                return node, self.slots[f"{owner}.{key}"]
+                return self.calls.field(owner, key), self.slots[f"{owner}.{key}"]
             case ast.Attribute(
                 value=base, attr="days" | "seconds" | "microseconds" as key
             ):
@@ -401,6 +459,12 @@ class Lower:
 
     def condition(self, node):
         match node:
+            case ast.Compare(
+                left=ast.Name(),
+                ops=[ast.Is() | ast.IsNot()],
+                comparators=[ast.Constant(value=None)],
+            ):
+                return node
             case ast.BoolOp(values=parts):
                 node.values = [self.condition(x) for x in parts]
             case ast.UnaryOp(op=ast.Not()):
@@ -438,7 +502,28 @@ class Lower:
         result = []
         for stmt in body:
             self.pending = []
+            if expanded := self.calls.expand(stmt, self):
+                call, tail = expanded
+                result.extend([*self.pending, call])
+                self.pending = None
+                if tail:
+                    result.extend(self.block(tail))
+                continue
             match stmt:
+                case ast.Assign(
+                    targets=[ast.Name(id=key)],
+                    value=ast.Call(func=ast.Name(id=helper)) as call,
+                ) if (
+                    helper not in self.registry.imports
+                    and helper not in self.registry.records
+                    and helper != "int"
+                ):
+                    for arg in call.args:
+                        self.expect(arg, None)
+                    if key in self.slots:
+                        reject(
+                            stmt, "cannot replace projected values with a helper result"
+                        )
                 case ast.Return(value=ast.Call(func=ast.Name(id=key)) as call) if (
                     key in self.registry.records
                 ):

@@ -104,6 +104,7 @@ def lint(source: str, tree: ast.Module):
 
 
 _HINTS = {
+    "survived": "Specify the required effect or call order with ghost fields and postconditions.",
     "contradictory_requires": "Find an input satisfying all preconditions and Field bounds together.",
     "disproven": "Replay the counterexample against the original contract and inspect the implementation.",
     "wp_obligation": "Check return bounds, postconditions and safe access on every branch.",
@@ -120,6 +121,14 @@ def audit_diagnostics(functions):
     for fn in functions:
         for edit in fn["mutations"]:
             status = edit["status"]
+            if status == "survived":
+                yield {
+                    "function": fn["function"],
+                    "line": edit["line"],
+                    "kind": status,
+                    "message": f"{edit['kind']} survived verification of {edit['before']}. {edit['reason']}",
+                }
+                continue
             if status not in {"weak_spec", "unsupported", "inconclusive"}:
                 continue
             finding = {

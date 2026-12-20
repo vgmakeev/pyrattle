@@ -292,7 +292,7 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
 type Models = dict[str, Model]
 
 
-def declarations(tree: ast.Module):
+def declarations(tree: ast.Module, boundaries=None):
     imported: set[str] = set()
     models: Models = {}
     functions: dict[str, ast.FunctionDef] = {}
@@ -322,7 +322,7 @@ def declarations(tree: ast.Module):
                 ):
                     from .protocols import parse
 
-                    models[node.name] = parse(node, imported)
+                    models[node.name] = parse(node, imported, models, boundaries or {})
                 else:
                     models[node.name] = _model(node, imported)
             case ast.FunctionDef() if (

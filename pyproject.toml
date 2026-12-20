@@ -60,12 +60,15 @@ testpaths = ["tests"]
 addopts = "-n auto --maxprocesses=6 --dist=loadfile"
 
 [tool.pyrattle]
+cache = false
+verify_on_import = true
 strict = true
 wp_only = false
 include = [
     "examples/arithmetic_divmod.py",
     "examples/enums_fsm.py",
     "examples/money_decimal.py",
+    "examples/protocol_models.py",
     "examples/temporal.py",
     "examples/balance.py",
     "examples/batches.py",

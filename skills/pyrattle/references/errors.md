@@ -16,6 +16,8 @@ Read `status` and `diagnostics` together. In a project report inspect `reports` 
 | `unknown` | Inspect the failed declaration or missing tool. If the failing state is abstract, strengthen the invariant or callee guarantee with a separately justified fact. |
 | `one-way-decision` | Decide whether valid inputs must also be accepted. Express both directions when required. |
 | `impossible-acceptance` | Work through a valid approval and reconcile the conditions that exclude it. |
+| `wp_rejected` | A mutation failed a specific WP goal. Inspect `failed_goal` and `failure` if the rejection was unexpected. |
+| `survived` | A call deletion or reordering still verifies. Require the intended state change or ordering and repeat the audit. |
 | `weak_spec` | Compare the audit witness’s `original` and `mutant` outcomes. Add the missing intended relation and rerun the mutation. |
 | `audit_incomplete` / `incomplete` | Inspect unresolved edits, missing candidates or truncation. Increase `--max-mutants` only for truncation. |
 | `unsound` | Stop relying on the verdict. Preserve the accepted invalid control with its exact checker revision for investigation. |

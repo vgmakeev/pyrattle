@@ -14,21 +14,23 @@ The `baseline` field records strict verification of the original module. If it f
 In JSON, `diagnostics` includes the function, location and hint for each
 weak or unresolved mutation. A `weak_spec` entry carries the distinguishing
 inputs, original result and mutant result under `counterexample`. Direct
-WP functions can lack symbolic return paths. An unresolved comparison or a
-failed proof without a concrete witness yields `audit_incomplete`.
+WP functions can lack symbolic return paths. A failed WP goal has its own
+`wp_rejected` category. A verified deletion or reordering of effect calls
+produces a `survived` diagnostic even without a comparable return value.
 
 The proof control replays the complete artifact in a fresh AnTT project. It substitutes an integer for the final proof and separately appends a theorem claiming x < x. Each rejection must identify the altered goal. The auditor uses the same kernel for replay, so correlated defects can still escape. A timeout or missing diagnostic makes this control inconclusive.
 
-The auditor then changes one part of one function body at a time and rechecks the whole module. It can modify comparisons, arithmetic, negation, integer literals, short-circuit operations, branch decisions, loop jumps, argument order, adjacent assignments and return values. Preconditions, postconditions, assertions, loop invariants and measures stay intact. The default limit is 12 edits per function. Increase it with `--max-mutants`. A truncated run is marked in the report.
+The auditor then changes one part of one function body at a time and rechecks the whole module. It can modify comparisons, arithmetic, negation, integer literals, short-circuit operations, branch decisions, loop jumps, argument order, adjacent assignments, effect calls and return values. Preconditions, postconditions, assertions, loop invariants and measures stay intact. The default limit is 12 edits per function. Increase it with `--max-mutants`. A truncated run is marked in the report.
 
 | Mutation outcome | Evidence |
 |---|---|
 | `detected` | The changed module produced a concrete contract failure. Inspect the failing function and obligation, which can belong to a caller. |
+| `wp_rejected` | AnTT rejected a named WP obligation. The row includes the function and failed goal. This is evidence of proof rejection, without a claim of a concrete execution. |
+| `survived` | A verified `drop-call` or `swap-calls` changed the call sequence. Review the missing effect or ordering constraint. No return-value witness is needed. |
 | `weak_spec` | Both modules passed strict verification. The same admissible input produces different modeled return values. Both behaviors satisfy the written contracts. Decide which behavior the specification should require. |
-| `unsupported` | The changed program did not pass the type or verification frontend, or lacked a certificate. This is separate from detecting a contract violation. |
-| `inconclusive` | No distinguishing return was found within the search budget, the input encodings differ, or the analysis has only an abstract state. Equivalence remains open. |
+| `inconclusive` | Timeout, unsupported mutation, unknown verdict without an identified WP rejection, or unresolved return equivalence. |
 
-The search checks up to 64 pairs of different symbolic return expressions per mutation. It conjoins both path conditions and both input domains, asks for unequal results, then replays the candidate against the expression trees. It excludes paths with abstract call results or loop-head symbols. Z3 is optional. Without it the search uses small integers and neighbors of constants. A mutation affecting only side effects can escape this comparison. Inputs listed in `inputs_not_in_postconditions` are syntactically absent from explicit postconditions. They may be irrelevant by design or constrained elsewhere.
+The search checks up to 64 pairs of different symbolic return expressions per mutation. It conjoins both path conditions and both input domains, asks for unequal results, then replays the candidate against the expression trees. It excludes paths with abstract call results or loop-head symbols. Z3 is optional. Without it the search uses small integers and neighbors of constants. The auditor handles call deletion and reordering separately. For example, require a closed transaction on exit and a notification counter increment to expose a missing commit or notification. A surviving swap can also indicate two intentionally commuting operations. Review the intended protocol before tightening the contract. Inputs listed in `inputs_not_in_postconditions` are syntactically absent from explicit postconditions. They may be irrelevant by design or constrained elsewhere.
 
 ## Reviewing stronger contracts
 
@@ -61,8 +63,8 @@ A proposal has status `proven` only after the complete original module with the 
 
 | Code | Meaning |
 |---|---|
-| 0 | `no_findings` means all generated changes were detected with no truncation or unresolved edits. The finite mutation set gives no guarantee of specification completeness. |
-| 1 | A witnessed `weak_spec`, a failed baseline (`disproven` or `inconsistent`), or `unsound` if an invalid proof control was accepted. |
+| 0 | `no_findings` means all generated changes were detected or rejected by WP with no truncation or unresolved edits. The finite mutation set gives no guarantee of specification completeness. |
+| 1 | A witnessed `weak_spec`, a surviving effect mutation, a failed baseline (`disproven` or `inconsistent`), or `unsound` if an invalid proof control was accepted. |
 | 2 | Incomplete audit, unknown result, unsupported source, no candidates or no discovered modules. |
 
 Directory results keep all module reports, unmarked files and exclusions. A confirmed finding takes priority over an incomplete result. Inspect all counts even when a weakness is already known. Both `--paths-only` and `--emit` are unavailable in audit mode.

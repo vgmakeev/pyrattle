@@ -24,6 +24,7 @@ class Model:
 class Boundary:
     slots: dict[str, Model]
     product: bool = False
+    decimal_context: bool = False
 
     def install(self, info: "Layout", line: int, requires, ensures):
         from .. import python_ir as ir
@@ -50,18 +51,27 @@ class Boundary:
                 )
             )
 
+    def encode(self, key, value, namespace):
+        model = self.slots.get(key)
+        if model is None:
+            if type(value) is not int:
+                raise TypeError(f"{key} must be an exact integer")
+            return value
+        try:
+            tag = model.encode(value, namespace)
+            if not model.low <= tag <= model.high:
+                raise ValueError("outside projected domain")
+            return tag
+        except (ValueError, TypeError) as exc:
+            raise TypeError(f"{key} must be a valid {model.name}: {exc}") from exc
+
     def guard(self, key, value, namespace):
-        for slot, model in self.slots.items():
+        for slot in self.slots:
             owner, dot, field = slot.partition(".")
             if key != owner:
                 continue
             item = getattr(value, field, None) if dot else value
-            try:
-                tag = model.encode(item, namespace)
-                if not model.low <= tag <= model.high:
-                    raise ValueError("outside projected domain")
-            except (ValueError, TypeError) as exc:
-                raise TypeError(f"{slot} must be a valid {model.name}: {exc}") from exc
+            self.encode(slot, item, namespace)
         return key in self.slots
 
     def context(self):
@@ -71,7 +81,8 @@ class Boundary:
 
         return (
             exact_context()
-            if any(isinstance(m, Fixed) for m in self.slots.values())
+            if self.decimal_context
+            or any(isinstance(m, Fixed) for m in self.slots.values())
             else nullcontext()
         )
 

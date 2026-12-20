@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 .ruff_cache/
+.pyrattle_cache/
 .pytest_cache/
 .toolchain/
 dist/

@@ -119,8 +119,12 @@ class VerificationError(RuntimeError):
     """The source could not be verified at import time."""
 
 
-def _verify_on_import() -> bool:
-    raw = os.environ.get("PYRATTLE_VERIFY_ON_IMPORT", "1").strip().lower()
+def _verify_on_import(path: Path) -> bool:
+    from .config import local_policy
+
+    if "PYRATTLE_VERIFY_ON_IMPORT" not in os.environ:
+        return bool(local_policy(path)[1].get("verify_on_import", True))
+    raw = os.environ["PYRATTLE_VERIFY_ON_IMPORT"].strip().lower()
     return raw not in {"0", "false", "off", "no"}
 
 
@@ -242,7 +246,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
         siblings = sibling_sources(path, source)
         checked = (
             _verify_module(source, siblings)
-            if _verify_on_import()
+            if _verify_on_import(path)
             else _shield_module(source, siblings)
         )
     except ModuleNotFoundError as e:
@@ -310,7 +314,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             if key in info.ports:
                 from .protocols import Adapter
 
-                bound.arguments[key] = Adapter(value, info.ports[key])
+                bound.arguments[key] = Adapter(value, info.ports[key], namespace)
                 continue
             if domain in {"list[int]", "dict[str, int]"}:
                 if id(value) in mutable:

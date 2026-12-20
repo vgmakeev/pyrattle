@@ -964,8 +964,9 @@ def signature(
                 reject(deco, "expected @requires or @ensures with a lambda")
     if boundary:
         boundary.install(info, node.lineno, requires, ensures)
-    info.refined = bool(info.annotated or info.output.bounds) and not info.validate_call
-    if info.refined:
+    refined = bool(info.annotated or info.output.bounds) and not info.validate_call
+    info.refined = refined and not info.model_wp
+    if refined:
 
         def refinement(name: str, col: Column) -> ir.Predicate:
             read = ir.Read(name, node.lineno)
@@ -1005,8 +1006,7 @@ def signature(
         if (
             info.validations
             or (info.boolean and not boundary)
-            or info.annotated
-            or info.output.bounds
+            or info.output.kind != "int"
             or any(
                 c.choices
                 for c in (*info.columns.values(), *info.result_fields.values())
@@ -1182,7 +1182,7 @@ def lower(
     external = external or {}
     private = deepcopy(tree)
     boundaries = projections.project(private)
-    imported, models, nodes = declarations(private)
+    imported, models, nodes = declarations(private, boundaries)
     if "range" in nodes.keys() | models.keys() and any(
         isinstance(n, (ast.For, ast.ListComp)) for n in ast.walk(tree)
     ):

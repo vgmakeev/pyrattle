@@ -231,7 +231,7 @@ def append(
 ) -> tuple[list[str], str]:
     from itertools import count
 
-    from . import division_wp, heap_wp, recursion_wp, validation_wp
+    from . import aggregates, division_wp, heap_wp, recursion_wp, validation_wp
     from .wp_calls import fixed_frame
     from .wp_checker import DIV_IMPORTS, HEAP_IMPORTS
 
@@ -242,6 +242,8 @@ def append(
     frames = {f.node.name: f.frames for f in functions}
 
     def eligible(fn):
+        if fn.ensures and fn.ensures[0].exists is not None:
+            return True
         if fn.info.division or validation_wp.candidate(fn):
             return True
         if not fn.ensures or fn.info.boolean:
@@ -273,6 +275,17 @@ def append(
         )
     else:
         blocks, ruleset = [], shared_rules
+    for existential, needed in [
+        (False, any(fn.info.summation for fn in candidates)),
+        (True, any(p.exists is not None for fn in candidates for p in fn.ensures)),
+    ]:
+        if needed:
+            more, ruleset = aggregates.helpers(
+                first + len(declarations) + len(blocks),
+                ruleset,
+                existential=existential,
+            )
+            blocks.extend(more)
     code, run, sound = (ruleset[key] for key in ("code", "run", "sound"))
     for fn in candidates:
         if fn.name in callees and not frames[fn.name]:
@@ -285,7 +298,9 @@ def append(
             or heap_wp.candidate(fn)
         ):
             try:
-                if fn.info.division:
+                if fn.ensures and fn.ensures[0].exists is not None:
+                    extra = aggregates.declarations(fn, ruleset, offset)
+                elif fn.info.division:
                     extra = division_wp.declarations(fn, ruleset, offset)
                 elif fn.rank is not None:
                     extra = recursion_wp.declarations(fn, ruleset, offset)
@@ -362,6 +377,6 @@ abbrev {label} : ({args} : ℤ) → {code} ℤ
   let program : {code} ℤ = {term} in
   {agrees}{sound} program (λ r. {motive}) ({program.proof})""")
     imports = HEAP_IMPORTS + "\n" if heap and checked else ""
-    if any(fn.info.division for fn in candidates):
+    if any(fn.info.division or fn.info.model_wp for fn in candidates):
         imports += DIV_IMPORTS + "\n"
     return checked, imports

@@ -13,6 +13,8 @@ from itertools import count, product
 from . import python_ir as ir
 from .certificates import ListTerm, OutsideFragment, conjunction, integer, pair
 from .heap_loop_wp import expand_reads, loop_program
+from .primitives import SCALARS
+from .primitives import render as primitive
 from .scalar_wp import Program, branch, evidence
 from .wp_calls import Layout, Summary, application, frame_contract
 
@@ -226,7 +228,8 @@ def encode(
             proof = bind(child.proof, var, "ℕ", refs[owner])
             return Program(f"(alias {refs[owner]} (λ {var}. {child.term}))", proof)
         case ir.Assign(
-            name, (int() | ir.Read() | ir.Arithmetic() | ir.Length()) as value
+            name,
+            (int() | ir.Read() | ir.Arithmetic() | ir.Length() | ir.Sum()) as value,
         ):
             literal = integer(value, env)
             child = visit(scope=env | {name: var})
@@ -282,10 +285,18 @@ def encode(
             child = visit(state=new)
             addr = ref(owner)
             x = integer(value, env)
+            proof = child.proof
+            if layout.fn.info.summation:
+                total = names["sum"]
+                seq = f"({heap} {addr})"
+                law = f"{total} ({seq} ++ ({x} ∷ [])) ≡ {total} {seq} + {x}"
+                proof = (
+                    f"let added{i} : {law} = {names['sum_push']} {seq} {x} in {proof}"
+                )
             return Program(
                 f"(push {heap} {addr} {x} (λ {new}. {child.term}))",
                 updated(
-                    child.proof,
+                    proof,
                     names,
                     new,
                     heap,
@@ -332,7 +343,9 @@ def encode(
             return access(item, env, ref(owner, item.index), heap, var, child, i, names)
         case ir.Return(ir.Read() as owner) if layout.fn.info.output.kind == "list[int]":
             return finish(f"({heap} {ref(owner)})")
-        case ir.Return((int() | ir.Read() | ir.Arithmetic() | ir.Length()) as value):
+        case ir.Return(
+            (int() | ir.Read() | ir.Arithmetic() | ir.Length() | ir.Sum()) as value
+        ):
             return finish(integer(value, env))
         case ir.Branch(
             ir.Compare(ir.Presence(owner, None), ast.Eq, marker), yes, no
@@ -368,6 +381,8 @@ def renderer(env, snapshots, option, names, bounds):
                 bounds.append(f"({-key} ≤ₙ {n})" if key < 0 else f"({key} <ₙ {n})")
                 at = f"({n} -ₙ {-key})" if key < 0 else str(key)
                 return f"(get_or {xs} {at} (of_nat 0))"
+            case ir.Sum(owner) if owner.name in snapshots and "sum" in names:
+                return f"({names['sum']} {snapshots[owner.name]})"
             case ir.Length(owner) if owner.name in snapshots and owner.name not in (
                 option,
                 f"old_{option}",
@@ -378,6 +393,8 @@ def renderer(env, snapshots, option, names, bounds):
             case ir.Read(name) if name == option:
                 return f"({names['value']} {env[name]})"
             case ir.Arithmetic(left, op, right):
+                if op in SCALARS.values():
+                    return primitive(op, render(left), render(right))
                 sign = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*"}.get(op)
                 if sign is None:
                     raise OutsideFragment
@@ -462,6 +479,8 @@ def declarations(fn: ir.Definition, names, first: int, targets, frames, prefix):
         initial[name] = arg if key is None else f"({names['cell']} {arg})"
         entry[old] = snapshots[old] = initial[name]
         snapshots[name] = f"(out.1 {addr})"
+    if "sum" in names:
+        env["$sum"] = names["sum"]
     entry.update(initial)
     leaves = {}
     program = encode(fn.body, env, refs, "s", count(), layout, targets, leaves)
@@ -494,11 +513,22 @@ abbrev {label} : {sig} → {names["heap"]} → {names["code"]} {result}
     ]
 
     pre = []
+    positive_sums = []
     for predicate in fn.requires:
         for c in predicate.claims:
             pre.append(contract(c, env, initial, option, names, pre))
         for q in predicate.universals:
             pre.append(universal(q, env, initial, names, pre))
+            if fn.info.summation and q.upper is None:
+                match q.claim:
+                    case ir.Compare(ir.Read("$element"), ast.GtE, 0) | ir.Compare(
+                        0, ast.LtE, ir.Read("$element")
+                    ):
+                        positive_sums.append(
+                            f"{names['sum_pos']} {initial[q.owner]} h{len(pre) - 1}"
+                        )
+                    case _:
+                        pass
     summary = Summary(layout, label, pre, [])
     frames = () if fn.info.disjoint or fn.info.composed else frames
     for post in (*fn.ensures, *frame_contract(fn, frames, prefix)):
@@ -526,14 +556,23 @@ abbrev {label} : {sig} → {names["heap"]} → {names["code"]} {result}
         prop = f"goal{first + len(blocks)}"
         blocks.append(f"""abbrev {prop} : {sig} → {result} → Type 0
 {prop} {args} out = {predicate}""")
+        aggregate = None
+        if fn.info.summation:
+            aggregate = f"omega (linear, lengths, {names['sum_push']})"
+            if positive_sums:
+                aggregate = f"first_of ({aggregate}, omega (linear, {', '.join(positive_sums)}))"
         proof = program.proof.format(
             **{
                 label: pair(
                     [_BOUNDS] * len(checks)
                     + [
-                        tactic
-                        if reads_current(c.left, refs) or reads_current(c.right, refs)
-                        else _PROOF
+                        aggregate
+                        or (
+                            tactic
+                            if reads_current(c.left, refs)
+                            or reads_current(c.right, refs)
+                            else _PROOF
+                        )
                         for c in post.claims
                     ]
                     + [all_proof(q) for q in post.universals]
@@ -558,7 +597,7 @@ abbrev {label} : {sig} → {names["heap"]} → {names["code"]} {result}
             start = layout.start(scope)
             context = (
                 f"let s : {names['heap']} = {start} in "
-                if fn.callees or fn.info.disjoint
+                if fn.callees or fn.info.disjoint or fn.info.summation
                 else ""
             )
             statement += f"""

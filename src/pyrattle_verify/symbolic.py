@@ -128,6 +128,8 @@ def preconditions(pred: ir.Predicate, env: Env) -> list[Term]:
 def decisions(node: ir.Decision, env, derive, checks=None, prefix=(), *, indexed=False):
     """Disjoint execution paths for short-circuit boolean decisions."""
     match node:
+        case ir.Exists():
+            raise ValueError("any requires direct WP")
         case bool(v):
             yield v, []
         case ir.Negate(operand):

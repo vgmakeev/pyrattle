@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from . import python_ir as ir
 from .expressions import predicate
 from .models import Boundary
+from .primitives import SCALARS
 from .schemas import Column, Layout, Model, Project, _annotated, reject
 
 
@@ -77,9 +78,7 @@ def _method(item, model, imported, models, boundary):
         bind(arg.arg, arg.annotation)
     result = bind("result", item.returns)
     for slot, projection in boundary.slots.items():
-        layout.columns[slot] = Column(
-            ((ast.GtE, projection.low), (ast.LtE, projection.high))
-        )
+        layout.columns[slot] = Column(projection.bounds())
     project = Project(layout)
     pre, post = [], []
     for d in item.decorator_list:
@@ -96,7 +95,7 @@ def _method(item, model, imported, models, boundary):
                         allowed.add("result")
                 names = set(parameters(pred.args, pred))
                 if not names <= allowed or any(
-                    isinstance(n, ast.Name) and n.id not in names
+                    isinstance(n, ast.Name) and n.id not in names | SCALARS.keys()
                     for n in ast.walk(pred.body)
                 ):
                     reject(pred, "unknown protocol predicate argument")
@@ -133,6 +132,11 @@ def _method(item, model, imported, models, boundary):
         claims = tuple(
             ir.Compare(ir.Read(key, item.lineno), op, n) for op, n in col.bounds
         )
+        from .models.text import Text
+
+        projection = boundary.slots.get(key)
+        if isinstance(projection, Text):
+            claims += projection.lengths(key, item.lineno)
         if claims:
             bound = ir.Predicate(frozenset([root]), claims, False, item.lineno)
             if root != "result":
@@ -231,7 +235,9 @@ class Adapter:
                 tags[key] = tag
                 fields[field] = raw
             if kind:
-                self._namespace[kind].model_validate(fields, strict=True)
+                from . import _validate_record
+
+                _validate_record(self._namespace[kind], fields)
             return tags
 
         def state():

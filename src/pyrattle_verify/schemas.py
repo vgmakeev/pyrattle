@@ -1,4 +1,4 @@
-"""Read simple Pydantic v2 schemas and validate explicit JSON entry points.
+"""Read frozen dataclasses and Pydantic v2 schemas and validate explicit JSON entry points.
 
 Only syntactically recognized validators produce a record from an external
 value. Never import the checked file or run its annotations or validators.
@@ -11,6 +11,7 @@ from typing import Any, NoReturn, override
 from .models import Boundary
 
 _ALLOWED = {
+    "dataclasses": {"dataclass"},
     "typing": {"Protocol", "Self", "Literal", "Annotated", "Optional"},
     "pydantic": {
         "BaseModel",
@@ -22,6 +23,11 @@ _ALLOWED = {
     "pyrattle_verify": {"verified", "requires", "ensures", "invariant", "decreases"},
 }
 _BUILTINS = {
+    "min",
+    "max",
+    "abs",
+    "sum",
+    "any",
     "ValueError",
     "exec",
     "eval",
@@ -45,6 +51,13 @@ class Column:
     bounds: tuple[tuple[type[ast.cmpop], int], ...] = ()
     choices: tuple[str, ...] = ()
     kind: str = "int"
+
+    def claims(self, key, line):
+        from . import python_ir as ir
+
+        ref = ir.Read(key, line)
+        arg = ir.Length(ref) if self.kind == "list[int]" else ref
+        return tuple(ir.Compare(arg, op, n) for op, n in self.bounds)
 
 
 def _int_field(value: ast.expr, imported: set[str], *, length=False) -> Column:
@@ -108,7 +121,7 @@ def _column(stmt: ast.AnnAssign, imported: set[str]) -> Column:
         case ast.Name(id="int"):
             return Column() if stmt.value is None else _int_field(stmt.value, imported)
         case ast.Subscript(value=ast.Name(id="Annotated")) if stmt.value is None:
-            return _annotated(stmt.annotation, imported)
+            return _annotated(stmt.annotation, imported, allow_list=True)
         case ast.Subscript(value=ast.Name(id="Literal"), slice=values) if (
             "Literal" in imported and stmt.value is None
         ):
@@ -132,26 +145,29 @@ def _column(stmt: ast.AnnAssign, imported: set[str]) -> Column:
 class Model(dict[str, Column]):
     def __init__(self):
         super().__init__()
+        self.frozen = False
         self.guards: list[ast.Compare] = []
         self.methods: dict[str, Any] = {}
 
 
-def _validator(node: ast.FunctionDef, imported: set[str], model: str):
+def _validator(node: ast.FunctionDef, imported: set[str], model: str, frozen: bool):
     match node.decorator_list:
+        case [] if frozen and node.name == "__post_init__":
+            pass
         case [
             ast.Call(
                 func=ast.Name(id="model_validator"),
                 args=[],
                 keywords=[ast.keyword(arg="mode", value=ast.Constant(value="after"))],
             )
-        ] if "model_validator" in imported:
+        ] if not frozen and "model_validator" in imported:
             pass
         case _:
             reject(node, "only after model validators are supported")
     args = node.args
     if (
         node.type_params
-        or node.name.startswith(("_", "model_"))
+        or (not frozen and node.name.startswith(("_", "model_")))
         or [a.arg for a in args.args] != ["self"]
         or args.args[0].annotation
         or args.defaults
@@ -161,6 +177,11 @@ def _validator(node: ast.FunctionDef, imported: set[str], model: str):
         or args.kwarg
         or (
             node.returns is not None
+            and not (
+                frozen
+                and isinstance(node.returns, ast.Constant)
+                and node.returns.value is None
+            )
             and not (
                 isinstance(node.returns, ast.Name)
                 and node.returns.id == "Self"
@@ -172,6 +193,8 @@ def _validator(node: ast.FunctionDef, imported: set[str], model: str):
     ):
         reject(node, "expected an after validator with a single self parameter")
     match node.body[-1]:
+        case _ if frozen:
+            pass
         case ast.Return(value=ast.Name(id="self")) if len(node.body) > 1:
             pass
         case _:
@@ -184,7 +207,7 @@ def _validator(node: ast.FunctionDef, imported: set[str], model: str):
         ast.Eq: ast.NotEq,
         ast.NotEq: ast.Eq,
     }
-    for stmt in node.body[:-1]:
+    for stmt in node.body if frozen else node.body[:-1]:
         match stmt:
             case ast.If(
                 test=test,
@@ -218,19 +241,27 @@ def _validator(node: ast.FunctionDef, imported: set[str], model: str):
 
 
 def _model(node: ast.ClassDef, imported: set[str]) -> Model:
-    if (
-        node.decorator_list
-        or node.type_params
-        or node.keywords
-        or "BaseModel" not in imported
-    ):
-        reject(node, "expected direct BaseModel subclass")
-    match node.bases:
-        case [ast.Name(id="BaseModel")]:
-            pass
-        case _:
-            reject(node, "expected direct BaseModel subclass")
     fields = Model()
+    if node.type_params or node.keywords:
+        reject(node, "unexpected class parameters")
+    match node.bases, node.decorator_list:
+        case [ast.Name(id="BaseModel")], [] if "BaseModel" in imported:
+            pass
+        case [], [ast.Call(func=ast.Name(id="dataclass"), args=[], keywords=opts)] if (
+            "dataclass" in imported
+        ):
+            if not any(o.arg == "frozen" for o in opts) or any(
+                o.arg not in {"frozen", "slots"}
+                or not isinstance(o.value, ast.Constant)
+                or o.value.value is not True
+                for o in opts
+            ):
+                reject(
+                    node, "expected @dataclass(frozen=True) with optional slots=True"
+                )
+            fields.frozen = True
+        case _:
+            reject(node, "expected direct BaseModel subclass or frozen dataclass")
     methods: set[str] = set()
     configured = False
     for stmt in node.body:
@@ -238,7 +269,7 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
             case ast.Assign(
                 targets=[ast.Name(id="model_config")],
                 value=ast.Call(func=ast.Name(id="ConfigDict"), args=[], keywords=opts),
-            ) if "ConfigDict" in imported and not configured:
+            ) if "ConfigDict" in imported and not configured and not fields.frozen:
                 for opt in opts:
                     if (
                         opt.arg == "revalidate_instances"
@@ -259,13 +290,17 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
                 and stmt.name not in imported | _BUILTINS
             ):
                 methods.add(stmt.name)
-                fields.guards.extend(_validator(stmt, imported, node.name))
+                fields.guards.extend(
+                    _validator(stmt, imported, node.name, fields.frozen)
+                )
             case ast.AnnAssign(target=ast.Name(id=name), simple=1) if (
                 name not in methods
                 and not name.startswith(("_", "model_"))
                 and name not in fields
                 and name not in imported | _BUILTINS
             ):
+                if fields.frozen and stmt.value is not None:
+                    reject(stmt, "dataclass defaults are unsupported")
                 fields[name] = _column(stmt, imported)
             case _:
                 reject(
@@ -276,13 +311,20 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
         reject(node, "empty schema")
     for guard in fields.guards:
         for part in ast.walk(guard):
-            if isinstance(part, ast.Name) and part.id != "self":
+            if isinstance(part, ast.Name) and part.id not in {
+                "self",
+                "$strlen",
+                "len",
+                "min",
+                "max",
+                "abs",
+            }:
                 reject(part, "expected a self field")
             if isinstance(part, ast.Attribute) and not (
                 isinstance(part.value, ast.Name)
                 and part.value.id == "self"
                 and part.attr in fields
-                and fields[part.attr].kind == "int"
+                and fields[part.attr].kind in {"int", "list[int]"}
                 and not fields[part.attr].choices
             ):
                 reject(part, "expected integer fields in validators")
@@ -351,6 +393,7 @@ class Layout:
     validations: list[dict[str, str | int]] = field(default_factory=list)
     boundary: Boundary | None = None
     model_wp: bool = False
+    frozen_records: set[str] = field(default_factory=set)
     result_model: str | None = None
     result_fields: dict[str, Column] = field(default_factory=dict)
     boolean: bool = False
@@ -359,6 +402,7 @@ class Layout:
     refinements: dict[str, Column] = field(default_factory=dict)
     composed: bool = False
     division: bool = False
+    summation: bool = False
     refined: bool = False
     disjoint: bool = False
     sizes: dict[str, int] = field(default_factory=dict)
@@ -376,11 +420,15 @@ class Layout:
 
     def record(self, key: str, model: str, models: Models):
         self.records[key] = model
+        if models[model].frozen:
+            self.frozen_records.add(key)
         if models[model].methods:
             self.ports[key] = models[model]
             self.model_wp = True
-        if models[model].guards or any(
-            col.kind != "int" for col in models[model].values()
+        if (
+            models[model].frozen
+            or models[model].guards
+            or any(col.kind != "int" for col in models[model].values())
         ):
             self.model_wp = True
         for name, col in models[model].items():
@@ -519,6 +567,8 @@ def layout(node: ast.FunctionDef, models: Models, imported: set[str]) -> Layout:
             if models[kind].methods:
                 reject(node, "cannot construct a Protocol")
             result.result_model = kind
+            if models[kind].frozen:
+                result.frozen_records.add("result")
             result.result_fields = dict(models[kind])
             result.model_wp = True
         case ast.Name(id="int" | "bool" as kind):

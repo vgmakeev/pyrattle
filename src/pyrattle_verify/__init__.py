@@ -156,7 +156,19 @@ def _module_entries(
         references = refs & (
             definitions.keys()
             | {name for d in siblings for name in d.names}
-            | {"len", "range", "all", "decreases", "invariant", "ValueError"}
+            | {
+                "len",
+                "range",
+                "all",
+                "any",
+                "sum",
+                "abs",
+                "min",
+                "max",
+                "decreases",
+                "invariant",
+                "ValueError",
+            }
         )
         references.update(
             n.id for n in ast.walk(node) if isinstance(n, ast.Name) and n.id in models
@@ -235,6 +247,35 @@ def _check_field(key: str, value: object, col: Column):
     for op, limit in col.bounds:
         if not compare[op](actual, limit):
             raise ContractError(f"{key} violates its Annotated Field bounds")
+
+
+def _validate_record(kind, fields):
+    from dataclasses import is_dataclass
+
+    if is_dataclass(kind):
+        return kind(
+            **fields
+        )  # Run the checked __post_init__ even for forged instances.
+    return kind.model_validate(fields, strict=True)
+
+
+def _frozen_fields(value, columns, owner, boundary, namespace):
+    from dataclasses import fields
+
+    raw = {}
+    for item in fields(value):
+        name = item.name
+        if not hasattr(value, name):
+            raise TypeError(f"missing field {name}")
+        v = raw[name] = getattr(value, name)
+        key = f"{owner}.{name}"
+        if boundary and key in boundary.slots:
+            boundary.encode(key, v, namespace)
+            continue
+        col = columns[key if owner != "result" else name]
+        if col.kind != "int | None" or v is not None:
+            _check_field(key, v, col)
+    return raw
 
 
 def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
@@ -345,6 +386,15 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             if type(value) is not kind:
                 raise TypeError(f"{key} must be an exact {kind.__name__}")
             if kind not in primitives.values():
+                from dataclasses import is_dataclass
+
+                if is_dataclass(kind):
+                    fields = _frozen_fields(
+                        value, info.columns, key, info.boundary, namespace
+                    )
+                    with info.boundary.context() if info.boundary else nullcontext():
+                        _validate_record(kind, fields)
+                    continue
                 # Instances can be constructed without validation. Validate a
                 # fresh mapping, even when the model trusts existing instances.
                 fields = {
@@ -358,6 +408,18 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             result = fn(*bound.args, **bound.kwargs)
         if info.boundary:
             info.boundary.guard("result", result, namespace)
+        if info.result_model is not None:
+            from dataclasses import is_dataclass
+
+            cls = namespace[info.result_model]
+            if type(result) is not cls:
+                raise TypeError(f"expected an exact {info.result_model}")
+            if is_dataclass(cls):
+                fields = _frozen_fields(
+                    result, info.result_fields, "result", info.boundary, namespace
+                )
+                with info.boundary.context() if info.boundary else nullcontext():
+                    _validate_record(cls, fields)
         if info.output.bounds:
             _check_field("result", result, info.output)
         return result

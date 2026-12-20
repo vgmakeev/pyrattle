@@ -16,6 +16,9 @@ class Model:
     low: int
     high: int
 
+    def bounds(self):
+        return ((ast.GtE, self.low), (ast.LtE, self.high))
+
     def encode(self, value: object, namespace: dict[str, object]) -> int:
         raise NotImplementedError
 
@@ -29,12 +32,16 @@ class Boundary:
     def install(self, info: "Layout", line: int, requires, ensures):
         from .. import python_ir as ir
         from ..schemas import Column
+        from .text import Text
 
         info.boundary = self
         info.model_wp = True
         for key, model in self.slots.items():
-            bounds = ((ast.GtE, model.low), (ast.LtE, model.high))
+            bounds = model.bounds()
             owner, dot, field = key.partition(".")
+            if isinstance(model, Text) and (claims := model.lengths(key, line)):
+                target = ensures if owner == "result" else requires
+                target.append(ir.Predicate(frozenset([owner]), claims, False, line))
             if dot:
                 if owner == "result":
                     info.result_fields[field] = Column(bounds)
@@ -59,7 +66,9 @@ class Boundary:
             return value
         try:
             tag = model.encode(value, namespace)
-            if not model.low <= tag <= model.high:
+            if not all(
+                (tag >= n if op is ast.GtE else tag <= n) for op, n in model.bounds()
+            ):
                 raise ValueError("outside projected domain")
             return tag
         except (ValueError, TypeError) as exc:

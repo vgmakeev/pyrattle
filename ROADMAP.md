@@ -20,9 +20,9 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 | Check | Acceptance criterion |
 |---|---|
-| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 41 modules, 107 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
+| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 44 modules, 118 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
 | Direct weakest preconditions (WP) | The same functions pass without path obligations or Z3. Replay the standalone bundle with one shared soundness theorem, no holes and no added axioms. |
-| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 36 use direct WP. |
+| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 47 use direct WP. |
 | [Rattle parity](docs/parity.md) | Reproduce the pinned 21-scenario matrix. Keep reference-machine observations, Python proofs and upstream proof verdicts separate. |
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.

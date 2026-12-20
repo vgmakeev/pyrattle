@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .primitives import SCALARS, evaluate, render
+
 
 @dataclass(frozen=True)
 class Term:
@@ -21,6 +23,11 @@ class Term:
             case str(name):
                 return name
             case Binary(op, left, right):
+                if (
+                    op in SCALARS.values()
+                    and (special := render(op, left.antt, right.antt)) is not None
+                ):
+                    return special
                 return f"({left.antt} {OPS[op][0]} {right.antt})"
 
     def evaluate(self, env: Mapping[str, Any]) -> Any:
@@ -30,6 +37,8 @@ class Term:
             case str(name):
                 return env[name]
             case Binary(op, left, right):
+                if op in SCALARS.values():
+                    return evaluate(op, left.evaluate(env), right.evaluate(env))
                 return OPS[op][1](left.evaluate(env), right.evaluate(env))
 
 

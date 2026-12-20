@@ -66,6 +66,9 @@ strict = true
 wp_only = false
 include = [
     "examples/arithmetic_divmod.py",
+    "examples/builtins_aggregates.py",
+    "examples/dataclasses_stdlib.py",
+    "examples/strings_ownership.py",
     "examples/enums_fsm.py",
     "examples/money_decimal.py",
     "examples/protocol_models.py",

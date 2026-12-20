@@ -9,6 +9,7 @@ from .calls import Calls, Signature
 from .decimal import LIMIT, Fixed, fixed
 from .enums import Tags
 from .temporal import DATE, DAY, DELTA, TIME, TYPES
+from .text import FLAG, TEXT, Text
 
 ENUMS = {"Enum", "IntEnum", "StrEnum"}
 IMPORTS = {
@@ -25,12 +26,15 @@ def name(node):
 def compatible(a, b):
     if isinstance(a, Fixed) and isinstance(b, Fixed):
         return a.scale == b.scale
+    if isinstance(a, Text) and isinstance(b, Text):
+        return True
     return a == b
 
 
 class Registry:
     def __init__(self):
         self.imports: set[str] = set()
+        self.frozen: set[str] = set()
         self.fields: dict[str, list[str]] = {}
         self.methods: dict[tuple[str, str], Signature] = {}
         self.enums: dict[str, Tags] = {}
@@ -38,6 +42,32 @@ class Registry:
 
     def annotation(self, ann, value=None):
         key = name(ann)
+        if (
+            isinstance(ann, ast.Subscript)
+            and name(ann.value) == "Annotated"
+            and isinstance(ann.slice, ast.Tuple)
+            and len(ann.slice.elts) == 2
+            and name(ann.slice.elts[0]) == "str"
+            and "Annotated" in self.imports
+        ):
+            if value is not None:
+                reject(ann, "unexpected string default")
+            value = ann.slice.elts[1]
+            key = "str"
+        if key == "str":
+            if value is None:
+                return TEXT
+            from ..schemas import _int_field
+
+            low, high = TEXT.low, TEXT.high
+            for op, n in _int_field(value, self.imports, length=True).bounds:
+                if op is ast.GtE:
+                    low = max(low, n)
+                else:
+                    high = min(high, n)
+            if low > high:
+                reject(ann, "empty string domain")
+            return Text("str", low, high)
         if key in self.enums:
             model = self.enums[key]
         elif key in TYPES and key in self.imports:
@@ -59,6 +89,14 @@ class Registry:
                 and "Annotated" in self.imports
             ):
                 value = ann.slice.elts[1]
+                if (
+                    isinstance(value, ast.Constant)
+                    and type(value.value) is int
+                    and "Decimal" in self.imports
+                ):
+                    if not 0 <= value.value <= 18:
+                        reject(value, "expected Decimal scale between 0 and 18")
+                    return Fixed("Decimal", -LIMIT, LIMIT, value.value)
             elif key != "Decimal":
                 return None
             if value is None or not {"Field", "Decimal"} <= self.imports:
@@ -69,6 +107,8 @@ class Registry:
         return model
 
     def record(self, node, protocol):
+        if not node.bases and node.decorator_list:
+            self.frozen.add(node.name)
         self.fields[node.name] = [
             s.target.id
             for s in node.body
@@ -79,7 +119,11 @@ class Registry:
             if (
                 isinstance(stmt, ast.AnnAssign)
                 and isinstance(stmt.target, ast.Name)
-                and (model := self.annotation(stmt.annotation, stmt.value))
+                and (
+                    model := FLAG
+                    if name(stmt.annotation) == "bool" and stmt.value is None
+                    else self.annotation(stmt.annotation, stmt.value)
+                )
             ):
                 fields[stmt.target.id] = model
                 stmt.annotation = ast.copy_location(
@@ -104,6 +148,9 @@ class Registry:
             slots.update({"self." + k: v for k, v in self.records[owner].items()})
 
         def erase(key, ann):
+            if name(ann) == "bool" and key != "result":
+                slots[key] = FLAG
+                return ast.copy_location(ast.Name("int", ast.Load()), ann)
             if model := self.annotation(ann):
                 slots[key] = model
                 return ast.copy_location(ast.Name("int", ast.Load()), ann)
@@ -128,7 +175,12 @@ class Registry:
                 )
             )
         ]
-        if not owner and not slots and ports.isdisjoint(bindings.values()):
+        if (
+            not owner
+            and not slots
+            and ports.isdisjoint(bindings.values())
+            and self.frozen.isdisjoint(bindings.values())
+        ):
             return None
         if owner:
             self.methods[owner, fn.name] = Signature(
@@ -177,15 +229,17 @@ class Registry:
         imports = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
         # The original JSON handoff also models Literal fields. It owns
         # validation of raw bytes, which has a separate IR and proof rule.
-        uses_literal = any(
-            isinstance(n, ast.Subscript) and name(n.value) == "Literal"
+        uses_text_or_literal = any(
+            (isinstance(n, ast.Subscript) and name(n.value) == "Literal")
+            or name(n) == "str"
             for n in ast.walk(tree)
         )
         if not any(
-            n.module in IMPORTS or any(a.name == "Protocol" for a in n.names)
+            n.module in {*IMPORTS, "dataclasses"}
+            or any(a.name == "Protocol" for a in n.names)
             for n in imports
         ) and (
-            not uses_literal
+            not uses_text_or_literal
             or any(
                 isinstance(n, ast.Attribute)
                 and n.attr in {"model_validate_json", "model_validate"}
@@ -388,6 +442,31 @@ class Lower:
         match node:
             case ast.Name(id=key):
                 return node, self.slots.get(key)
+            case ast.Constant(value=str() as s):
+                return ast.Constant(TEXT.encode(s, {})), TEXT
+            case ast.Constant(value=v) if type(v) is bool:
+                return ast.Constant(int(v)), FLAG
+            case ast.Constant(value=None) | ast.Subscript():
+                return node, None
+            case ast.Call(func=ast.Name(id="len"), args=[arg], keywords=[]):
+                v, unit = self.value(arg)
+                if isinstance(unit, Text):
+                    return ast.Call(ast.Name("$strlen", ast.Load()), [v], []), None
+                if unit is None:
+                    return node, None
+                reject(node, "expected a sequence")
+            case ast.Call(func=ast.Name(id="min" | "max"), args=[a, b], keywords=[]):
+                x, unit = self.value(a)
+                if isinstance(unit, (Tags, Text)) or unit == FLAG:
+                    reject(node, "expected ordered numeric or temporal values")
+                node.args = [x, self.expect(b, unit)]
+                return node, unit
+            case ast.Call(func=ast.Name(id="abs"), args=[a], keywords=[]):
+                x, unit = self.value(a)
+                if unit not in (None, DELTA) and not isinstance(unit, Fixed):
+                    reject(node, "abs requires numbers or durations")
+                node.args = [x]
+                return node, unit
             case ast.Constant(value=v) if type(v) is int:
                 return node, None
             case ast.Attribute(value=ast.Name(id=owner), attr=key) if (
@@ -460,7 +539,7 @@ class Lower:
     def condition(self, node):
         match node:
             case ast.Compare(
-                left=ast.Name(),
+                left=ast.Name() | ast.Attribute(),
                 ops=[ast.Is() | ast.IsNot()],
                 comparators=[ast.Constant(value=None)],
             ):
@@ -469,6 +548,12 @@ class Lower:
                 node.values = [self.condition(x) for x in parts]
             case ast.UnaryOp(op=ast.Not()):
                 node.operand = self.condition(node.operand)
+            case ast.Compare(
+                left=ast.Name(id="result"),
+                ops=[ast.Eq()],
+                comparators=[ast.Attribute() as field],
+            ) if self.slots.get(ast.unparse(field)) == FLAG:
+                node.comparators = [self.condition(field)]
             case ast.Compare(
                 left=ast.Name(id="result"),
                 ops=[ast.Eq()],
@@ -489,11 +574,15 @@ class Lower:
                 )
                 left, unit = self.value(node.left, hint)
                 node.left = ast.copy_location(left, node.left)
-                if isinstance(unit, Tags) and any(
+                if isinstance(unit, (Tags, Text)) and any(
                     not isinstance(op, (ast.Eq, ast.NotEq)) for op in node.ops
                 ):
                     reject(node, "tags only support equality")
                 node.comparators = [self.expect(v, unit) for v in node.comparators]
+            case ast.Name() | ast.Attribute() if (
+                self.slots.get(ast.unparse(node)) == FLAG
+            ):
+                return ast.Compare(node, [ast.Eq()], [ast.Constant(1)])
             case _:
                 reject(node, "expected projected comparison")
         return node
@@ -516,7 +605,7 @@ class Lower:
                 ) if (
                     helper not in self.registry.imports
                     and helper not in self.registry.records
-                    and helper != "int"
+                    and helper not in {"int", "min", "max", "abs", "len"}
                 ):
                     for arg in call.args:
                         self.expect(arg, None)
@@ -528,11 +617,24 @@ class Lower:
                     key in self.registry.records
                 ):
                     if call.args:
-                        reject(stmt, "expected named fields")
+                        fields = self.registry.fields[key]
+                        if key not in self.registry.frozen or len(call.args) > len(
+                            fields
+                        ):
+                            reject(stmt, "expected named fields")
+                        call.keywords[:0] = [
+                            ast.keyword(k, v)
+                            for k, v in zip(fields, call.args, strict=False)
+                        ]
+                        call.args = []
                     for kw in call.keywords:
                         kw.value = self.expect(
                             kw.value, self.registry.records[key].get(kw.arg)
                         )
+                case ast.Return(value=ast.Attribute() as field) if (
+                    self.slots.get(ast.unparse(field)) == FLAG
+                ):
+                    stmt.value = self.condition(field)
                 case ast.Return(value=(ast.Compare() | ast.BoolOp()) as test):
                     stmt.value = self.condition(test)
                 case ast.Return(value=ast.expr() as v):

@@ -53,6 +53,13 @@ The [projection registry](../src/pyrattle_verify/models/) translates a private A
 
 The projected fragment supports direct functions and frozen records. Use named imports and inline annotations. Keep division and symbolic products in straight-line scalar functions. State bounds on the product when the arithmetic tactic needs them. Fixed-point evaluation at the verified boundary uses a local decimal context with precision 60 and traps inexact arithmetic. The guard rejects nonfinite values, floats and excess fractional digits, including trailing zeroes. Pydantic's own decimal and datetime checks can accept a wider domain. The subscription example also rejects non-UTC timestamps in its after-validator. Clients calling ordinary undecorated functions must establish these conditions themselves.
 
+## Standard library records and built-ins
+
+- [Frozen dataclasses](../examples/dataclasses_stdlib.py) support `slots=True`, required fields, positional or named construction and simple `if comparison: raise ValueError(...)` guards. Use `Annotated[Decimal, 2]` to select two fractional places without Pydantic. The same fixed-point limits apply.
+- [Exact strings](../examples/strings_ownership.py) support equality, inequality, literals and code point counts. Use `Annotated[str, Field(min_length=1)]` for a refined boundary. [Encoding and trust](ir-rules.md#frozen-dataclasses-and-strings) describe the integer projection.
+- [Integer built-ins](../examples/builtins_aggregates.py) include binary `min` and `max` and unary `abs`. Use compatible units for fixed decimals and durations. Dates and UTC timestamps support ordering and extrema. Apply `abs` to their difference, since Python has no absolute value for an instant.
+- [List aggregates](ir-rules.md#built-in-aggregates) handle a direct Boolean `any` decision over a whole list or a bounded prefix and integer `sum(items)` in code, invariants and postconditions. Filters, a custom start value and arbitrary iterators are outside this fragment.
+
 ## Pydantic v2
 
 The checker reads a restricted schema from Python AST. [Direct model programs](ir-rules.md#model-constructors) support cross-field guards, read-only lists, nullable integers and validated model results. A Pydantic parameter bound becomes an assumption at function entry and an obligation at each checked call. A return bound is a goal before it can be used by a caller. It is possible to write a checked module with no PyRattle imports. See [quantity](../examples/quantity.py) and [payment](../examples/payment.py).

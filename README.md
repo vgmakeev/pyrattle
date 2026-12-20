@@ -76,7 +76,7 @@ To try the example above, replace the example path with `checkout.py`. See [whee
 | At import | Outermost `@verified` triggers module verification and enforces the supported runtime boundary. Deploy the verification tools if you keep it. |
 | At call time | Plain `@requires` and `@ensures` check concrete values and raise `ContractError`. A CI-only setup can ship these predicates without the proof toolchain. Preserve any type, validation and alias assumptions at the application boundary. |
 
-For project checks, select the code you intend to verify. This repository lists its 41 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
+For project checks, select the code you intend to verify. This repository lists its 44 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
 
 ```toml
 [tool.pyrattle]
@@ -94,6 +94,8 @@ Review the selected files and `ir_unchecked`. An unsupported function must fail 
 ## Standard Python types
 
 [Order transitions](examples/enums_fsm.py) use `StrEnum`, `Literal` and `match`. [Booking windows](examples/temporal.py) check calendar bounds, UTC timestamps and the order of interval endpoints. [Money](examples/money_decimal.py) uses `Annotated[Decimal, Field(decimal_places=2)]`. When splitting a bill, the checker proves that all shares plus the remainder account for every cent.
+
+[Frozen dataclasses](examples/dataclasses_stdlib.py) can use standard-library types alone. PyRattle checks the guards in `__post_init__` at construction and uses them as premises on entry. [Ownership checks](examples/strings_ownership.py) compare exact strings and count Unicode code points. The [built-in function examples](examples/builtins_aggregates.py) cover `min`, `max`, `abs`, an indexed witness for `any` and the effect of appending an element on `sum`.
 
 The [typed protocol example](examples/protocol_models.py) passes an order, a decimal amount, a UTC timestamp and a positive priority to an adapter. Its client proof checks the method preconditions and derives the receipt guarantees from the declared method contract.
 
@@ -146,7 +148,7 @@ The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237
 
 ## Reproduce the proofs
 
-The acceptance gate checks **107 of 107 functions in 41 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **481 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
+The acceptance gate checks **118 of 118 functions in 44 modules** in both default and direct WP modes. It replays each module, then builds a standalone WP artifact with **524 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
 
 ```sh
 out=$(mktemp -d)

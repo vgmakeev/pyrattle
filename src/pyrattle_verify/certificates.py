@@ -12,12 +12,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from . import python_ir as ir
+from .primitives import SCALARS, render
 from .source_expression import TranslationError
 
 _IMPORTS = """from Prim.Native.Nat use ℕ, zero, suc
 from native.Int use up, of_nat-up, of_nat-suc, ltb, leb, eqb
 from std.Path use refl
-from std.Bool use Bool, cond, true, false"""
+from std.Bool use Bool, cond, true, false, ◌||◌, false≢true
+from std.List use any"""
 
 _SPLIT = """{split} : (b : Bool) (x y : ℤ) (p : ℤ → Type 0) → (b ≡ true → p x) → (b ≡ false → p y) → p (cond b x y)
 {split} true x y p f g = f refl
@@ -88,6 +90,12 @@ def integer(expr: ir.Scalar, env: Mapping[str, object]) -> str:
             if not isinstance(value, str):
                 raise OutsideFragment
             return value
+        case ir.Sum(owner):
+            cells = env.get(owner.name)
+            total = env.get("$sum")
+            if not isinstance(cells, ListTerm) or not isinstance(total, str):
+                raise OutsideFragment
+            return f"({total} {cells.value})"
         case ir.Length(owner):
             cells = env[owner.name]
             if isinstance(cells, ListTerm):
@@ -96,6 +104,11 @@ def integer(expr: ir.Scalar, env: Mapping[str, object]) -> str:
                 raise OutsideFragment
             return integer(len(cells), env)
         case ir.Arithmetic(a, op, b):
+            if op in SCALARS.values():
+                special = render(op, integer(a, env), integer(b, env))
+                if special is None or len(special) > 65536:
+                    raise OutsideFragment
+                return special
             symbol = {
                 ast.Add: "+",
                 ast.Sub: "-",
@@ -113,7 +126,7 @@ def integer(expr: ir.Scalar, env: Mapping[str, object]) -> str:
             raise OutsideFragment
 
 
-def operands(c: ir.Compare, env: dict[str, str]):
+def operands(c: ir.Compare, env: Mapping[str, object]):
     a, b = integer(c.left, env), integer(c.right, env)
     if c.op is ast.Gt:
         return b, ast.Lt, a
@@ -122,7 +135,7 @@ def operands(c: ir.Compare, env: dict[str, str]):
     return a, c.op, b
 
 
-def assertion(c: ir.Compare, env: dict[str, str]) -> str:
+def assertion(c: ir.Compare, env: Mapping[str, object]) -> str:
     a, op, b = operands(c, env)
     symbol = {ast.Eq: "≡", ast.NotEq: "≢", ast.Lt: "<", ast.LtE: "≤"}[op]
     return f"({a} {symbol} {b})"

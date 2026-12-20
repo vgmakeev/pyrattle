@@ -13,6 +13,8 @@ def remaining(used: Annotated[int, Field(ge=0, le=100)]) -> Annotated[int, Field
     return 100 - used
 ```
 
+For [stdlib records](../../../examples/dataclasses_stdlib.py), use `@dataclass(frozen=True)`, optionally with `slots=True`. Keep fields required. Put one rejecting comparison per `if` in `__post_init__` and raise `ValueError`. Use `Annotated[Decimal, 2]` for a fixed scale without Pydantic. Compare identifiers directly and use `len(code)` for a Unicode length check. [Examples](../../../examples/strings_ownership.py)
+
 Input bounds constrain callers and output bounds become goals. For structured data use a strict, frozen `BaseModel`. Use `revalidate_instances="always"` when accepting existing instances. Keep after-validators to a supported integer comparison, a literal `ValueError` and `return self`. Construct output models with named fields. See [intervals and receipts](../../../examples/pydantic_models.py). A frozen model can still contain a mutable list.
 
 ## Standard type projections
@@ -43,6 +45,8 @@ def total(items: list[int]) -> int:
 ```
 
 This guarantee allows a constant zero implementation. Add the intended functional relation where expressible and test for surviving mutations. For in-place updates split the [processed prefix and untouched suffix](../../../examples/quantifiers.py) with `range(i)` and `range(i, len(items))`. Remember that `all` holds for an empty domain. Prove nonemptiness separately before reading the first element.
+
+For an [existential decision](../../../examples/builtins_aggregates.py), specify `result == any(x < 0 for x in items)`. Bound a prefix with `0 <= i <= len(items)`. To verify an append, relate `sum(items)` to `sum(old_items) + v`.
 
 For [direct recursion](../../../examples/recursion.py) put `decreases(n)` first, prove `n >= 0` and handle zero before recursion. At every self call prove all entry conditions again and strict descent. Mathematical termination leaves CPython’s recursion limit in force.
 

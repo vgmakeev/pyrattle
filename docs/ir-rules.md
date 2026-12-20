@@ -274,6 +274,28 @@ covered by the proof. Model fields are required, even when nullable.
 There are at most four optional input fields in this encoder. See the
 [trust boundary](threat-model.md) and [negative tests](../tests/test_pydantic_boundary_wp.py).
 
+### Frozen dataclasses and strings
+
+[Dataclass guards](../examples/dataclasses_stdlib.py) use the same constructor rule.
+The frontend checks the decorator, orders positional arguments by field declaration
+and negates each rejecting comparison in `__post_init__`. Only required fields
+and the generated initializer are supported. At runtime `@verified` demands an
+exact instance, checks field types and reconstructs from those fields to run
+the guards again. Freezing a record does not freeze its list fields.
+
+The mounted `native.Str` describes mathematical structures. For Python text the
+[projection](../src/pyrattle_verify/models/text.py) uses an integer model with
+radix `B = 2**63`. Pack each Unicode code point in 32 bits, big-endian, keeping
+surrogates. Given the packed integer `p` and code point count `n`, the code is
+`x = p * B + n`. For CPython strings `0 <= n < B`, so the low bits recover
+the count, including leading NULs. The count determines the number of 32-bit
+slots when recovering the original text. There is no hash or normalization.
+AnTT checks equality on codes and computes length as
+`min(x, ((x - 1) % B) + 1)`. This yields zero for the empty string and
+`n` for every nonempty encoding. The checker quantifies over nonnegative
+integers, a superset of the valid encodings. Python packing belongs to the
+trusted frontend. Neither a string axiom nor a native text extension is needed.
+
 ### Quantification over lists
 
 [The generator frontend](../src/pyrattle_verify/quantifiers.py) accepts
@@ -307,6 +329,23 @@ two cases. An empty list needs no element witness. For nonempty lists
 a single element meeting every uniform predicate suffices to construct a
 constant input. This search only checks the domain. The theorem still
 quantifies over every admissible list.
+
+### Built-in aggregates
+
+[The aggregate encoder](../src/pyrattle_verify/aggregates.py) uses `std.List.any`
+and proves both directions of its relation to a dependent pair. A true answer
+supplies an index, a strict length bound and a successful predicate at that
+index. The converse rules out an implementation that always returns false.
+For `range(i)`, the program checks `0 <= i <= len(items)` and searches
+`take (up i) items`. The direct decision form has one comparison in the
+generator and an exact `result == any(...)` postcondition.
+
+Integer `sum` recurses on a native list. Structural induction proves that
+appending one value adds that value to the sum, and that a pointwise
+nonnegative list has a nonnegative sum. Each push can instantiate the first
+lemma at its current heap cell, including inside a loop. These are derived
+facts in the artifact, independent of list size. [Mutation tests](../tests/test_stdlib_builtins_str_wp.py)
+exercise both lemmas, the existential and the record boundary.
 
 ### Direct recursion
 
@@ -414,22 +453,23 @@ The `division` ruleset handles constant-divisor bounds for fees and halves.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 107 distinct functions across 41 modules.
-The 36 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 118 distinct functions across 44 modules.
+The 47 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
-`enums_fsm.py`, `temporal.py`, `money_decimal.py` and `protocol_models.py` go directly
+`enums_fsm.py`, `temporal.py`, `money_decimal.py`, `protocol_models.py`,
+`dataclasses_stdlib.py`, `strings_ownership.py` and `builtins_aggregates.py` go directly
 through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 481
+file path to keep the replayed artifact. The current bundle contains 524
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 268,345 bytes as the replayed file. Its SHA-256
-was `2ea592ca108c8102d7e5e782ecfdf3a30add99a981d3fa15fad5567a8a18c753`.
+11 and 73 produced the same 285,398 bytes as the replayed file. Its SHA-256
+was `e9b5dc206e761a51a8e86ff6afadda7ec169daac79a03b62183569b1043e1140`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 

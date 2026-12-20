@@ -24,7 +24,7 @@ def test_project_direct_wp_avoids_path_generation(monkeypatch, capsys):
     monkeypatch.setattr(backend, "attach", forbidden)
     assert main(["check", "--wp-only", "--json", "--z3", "off"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert report["modules"] == 41 and len(report["wp_checked"]) == 107
+    assert report["modules"] == 44 and len(report["wp_checked"]) == 118
     assert not report["unmarked"] and not report["ir_unchecked"]
     for row in report["reports"]:
         assert row["wp_only"] and row["obligations"] == 0

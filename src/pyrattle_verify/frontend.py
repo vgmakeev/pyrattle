@@ -11,6 +11,7 @@ from . import quantifiers
 from ._cycles import in_order
 from .expressions import comparisons, decision, predicate, read, scalar, subscript
 from .loop_audit import audit_loops
+from .primitives import SCALARS
 from .schemas import (
     Column,
     Layout,
@@ -80,7 +81,11 @@ class Lowerer:
                 return ir.Index(read(owner), key, node.lineno, scalar(default))
             case ast.Subscript(value=ast.Name() as owner, slice=index):
                 return ir.Index(read(owner), subscript(index), node.lineno)
-            case ast.Call(func=ast.Name(id=name), keywords=[]) if name != "len":
+            case ast.Call(func=ast.Name(id=name), keywords=[]) if name not in {
+                *SCALARS,
+                "len",
+                "sum",
+            }:
                 if name in self.locals:
                     reject(node, "call must name an unshadowed checked function")
                 if "." not in name:
@@ -708,6 +713,9 @@ def configure_inputs(node: ast.FunctionDef, info: Layout, requires: list[ir.Pred
             )
         if "old_" + name in info.parameters:
             reject(node, "ambiguous old_ parameter")
+        if info.model_wp and not info.boolean and domain in {"list[int]", "int | None"}:
+            info.columns[name] = info.refinements.get(name, Column(kind=domain))
+            continue
         if domain == "list[int]":
             for pred in requires:
                 for claim in pred.claims:
@@ -876,6 +884,15 @@ def signature(
     if not names or "result" in names or node.type_params:
         reject(node, "expected integer parameters, excluding the reserved name result")
     info = layout(node, models, imported)
+    builtins = {
+        n.func.id
+        for n in ast.walk(node)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+    }
+    info.summation = "sum" in builtins
+    scalar_calls = bool(builtins & SCALARS.keys())
+    if scalar_calls and "list[int]" not in info.parameters.values():
+        info.model_wp = True
     requires: list[ir.Predicate] = []
     ensures: list[ir.Predicate] = []
     if info.ports and (
@@ -946,6 +963,29 @@ def signature(
                     continue
                 if quantifiers.quantified(pred.body):
                     quantifiers.validate_scope(pred)
+                    match pred.body:
+                        case ast.Compare(
+                            left=ast.Name(id="result"),
+                            ops=[ast.Eq()],
+                            comparators=[ast.Call(func=ast.Name(id="any")) as query],
+                        ) if kind == "ensures" and info.boolean:
+                            if "result" not in parameters(pred.args, pred) or any(
+                                isinstance(n, ast.Name) and n.id == "result"
+                                for n in ast.walk(query)
+                            ):
+                                reject(pred, "expected an independent any predicate")
+                            ensures.append(
+                                ir.Predicate(
+                                    frozenset(parameters(pred.args, pred)),
+                                    (),
+                                    False,
+                                    pred.lineno,
+                                    exists=quantifiers.universal(query, builtin="any"),
+                                )
+                            )
+                            continue
+                        case _:
+                            pass
                     claims, universals = quantifiers.clauses(pred.body)
                     (requires if kind == "requires" else ensures).append(
                         ir.Predicate(
@@ -1011,7 +1051,12 @@ def signature(
                 c.choices
                 for c in (*info.columns.values(), *info.result_fields.values())
             )
-            or any(k not in models and k != "int" for k in info.parameters.values())
+            or any(
+                k not in models
+                and k != "int"
+                and (info.boolean or k not in {"list[int]", "int | None"})
+                for k in info.parameters.values()
+            )
             or any(
                 p.when or p.skip_if or (p.guarded and not info.boolean) or p.universals
                 for p in requires + ensures
@@ -1026,9 +1071,9 @@ def signature(
                 )
         if info.result_model is not None:
             result_checks.extend(
-                ir.Compare(ir.Read("result." + key, node.lineno), op, n)
+                claim
                 for key, col in info.result_fields.items()
-                for op, n in col.bounds
+                for claim in col.claims("result." + key, node.lineno)
             )
             result_checks.extend(
                 model_guards(models[info.result_model], "result", project)
@@ -1094,6 +1139,8 @@ def signature(
     direct = (
         rank is not None
         or quantifiers.quantified(node)
+        or info.summation
+        or (scalar_calls and not info.model_wp)
         or (
             info.list_size is None
             and "list[int]" in info.parameters.values()
@@ -1130,7 +1177,7 @@ def signature(
         direct = True
     elif direct:
         if (
-            info.boolean
+            (info.boolean and not any(p.exists is not None for p in ensures))
             or info.validate_call
             or info.annotated
             or info.validations
@@ -1166,7 +1213,23 @@ def signature(
 def lower(
     tree: ast.Module, *, external: dict[str, ir.Definition] | None = None
 ) -> tuple[ir.Definition, ...]:
+    builtins = {*SCALARS, "any", "sum"}
+    used = {
+        c.func.id
+        for c in ast.walk(tree)
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+    } & builtins
     for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.ClassDef, ast.FunctionDef))
+            and node.name in used
+            or isinstance(node, ast.arg)
+            and node.arg in used
+            or isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Store)
+            and node.id in used
+        ):
+            raise ValueError("expected unshadowed builtin")
         if isinstance(node, (ast.Global, ast.Nonlocal, ast.Import)) or (
             isinstance(node, ast.ImportFrom) and node not in tree.body
         ):

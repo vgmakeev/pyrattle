@@ -3,6 +3,7 @@
 import ast
 
 from . import python_ir as ir
+from .primitives import SCALARS, Absolute, TextLength
 from .schemas import reject
 
 
@@ -44,6 +45,15 @@ def scalar(node: ast.expr, *, division=False) -> ir.Scalar:
             ):
                 reject(node, "multiplication requires one literal")
             return ir.Arithmetic(left, type(op), right)
+        case ast.Call(func=ast.Name(id=key), args=args, keywords=[]) if key in SCALARS:
+            op_type = SCALARS[key]
+            if len(args) != (1 if op_type in (Absolute, TextLength) else 2):
+                reject(node, "invalid scalar builtin arity")
+            return ir.Arithmetic(
+                scalar(args[0]), op_type, scalar(args[1]) if len(args) == 2 else 0
+            )
+        case ast.Call(func=ast.Name(id="sum"), args=[ast.Name() as owner], keywords=[]):
+            return ir.Sum(read(owner))
         case ast.Call(func=ast.Name(id="len"), args=[ast.Name() as owner], keywords=[]):
             return ir.Length(read(owner))
         case _:
@@ -95,6 +105,10 @@ def comparisons(node: ast.expr, *, division=False) -> tuple[ir.Compare, ...]:
 
 def decision(node: ast.expr) -> ir.Decision:
     match node:
+        case ast.Call(func=ast.Name(id="any")):
+            from .quantifiers import universal
+
+            return ir.Exists(universal(node, builtin="any"))
         case ast.Constant(value=v) if type(v) is bool:
             return v
         case ast.UnaryOp(op=ast.Not(), operand=operand):

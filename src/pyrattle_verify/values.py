@@ -23,7 +23,8 @@ def combine(a, op, b) -> Term:
 def constant(n: int) -> Term:
     if n < 0:
         return combine(constant(0), ast.Sub, constant(-n))
-    return Term(n, len(str(n)) + 9)
+    # Packed runtime strings can exceed the interpreter's decimal-print limit.
+    return Term(n, (len(str(n)) if n.bit_length() <= 2048 else n.bit_length()) + 9)
 
 
 def comparison(a, op, b):
@@ -88,7 +89,7 @@ def inputs(info: Layout, symbols: dict[str, Term]) -> Env:
     for name, kind in info.parameters.items():
         if kind == "int | None":
             env[name] = Maybe(symbols[f"{name}.present"], symbols[name])
-        elif kind == "list[int]":
+        elif kind == "list[int]" and not info.model_wp:
             size_hint = info.sizes.get(name, info.list_size)
             if size_hint is None:
                 size = symbols[f"{name}.size"]
@@ -165,6 +166,8 @@ def number(node: ir.Scalar, env: Env, check=None, *, predicate=False) -> Term:
             if not isinstance(value, Term):
                 fail(line, f"expected a bound integer {name}")
             return value
+        case ir.Sum(owner):
+            fail(owner.lineno, "sum requires direct WP in bodies and postconditions")
         case ir.Length(owner):
             return collection(owner, env).length()
         case ir.Arithmetic(left, op, right):

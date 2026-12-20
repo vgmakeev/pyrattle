@@ -7,10 +7,10 @@ from .expressions import comparisons, scalar
 from .schemas import reject
 
 
-def universal(node):
+def universal(node, *, builtin="all"):
     match node:
         case ast.Call(
-            func=ast.Name(id="all"),
+            func=ast.Name(id=operation),
             args=[
                 ast.GeneratorExp(
                     elt=ast.Compare(left=a, ops=[op], comparators=[b]),
@@ -22,7 +22,9 @@ def universal(node):
                 )
             ],
             keywords=[],
-        ) if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq)):
+        ) if operation == builtin and isinstance(
+            op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)
+        ):
             pass
         case _:
             reject(

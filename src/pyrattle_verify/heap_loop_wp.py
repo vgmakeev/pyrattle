@@ -152,6 +152,8 @@ def loop_program(loop, env, refs, heap, layout, i, iteration, visit) -> Program:
     clauses = [*dict.fromkeys(bounds), *claims, *frame(loop, layout, refs, heap, at)]
     invariant = conjunction(clauses + quantified)
     tactic = "first_of (omega (linear, lengths), grind (linear, lengths, elements, one_part))"
+    if layout.fn.info.summation:
+        tactic = f"omega (linear, lengths, {names['sum_push']})"
     establish = pair([tactic] * len(clauses) + [all_proof(q) for q in loop.universals])
 
     def finish_step(after, end_heap):

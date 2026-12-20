@@ -17,6 +17,8 @@ from .certificates import (
 def paths(test: ir.Decision):
     """Enumerate the tests actually evaluated on each exit, in goal order."""
     match test:
+        case ir.Exists():
+            raise OutsideFragment
         case bool(truth):
             yield truth, ()
         case ir.Compare():

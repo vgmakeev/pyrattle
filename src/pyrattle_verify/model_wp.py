@@ -18,7 +18,7 @@ from .protocol_wp import Nullable, Port
 from .scalar_wp import Program, branch, evidence, project
 
 _TYPES = {"int": "ℤ", "list[int]": "List ℤ", "int | None": "Option ℤ"}
-_TACTIC = "omega (linear, lengths)"
+_TACTIC = "omega (linear, lengths, division)"
 
 
 @dataclass(frozen=True)
@@ -52,13 +52,15 @@ def declarations(fn, names, first, targets):
     info = fn.info
     fields = info.result_fields
     port = Port(info, names) if info.ports else None
-    inputs = list(info.columns.items())
+    # The admission witness stores a presence bit. AnTT represents it in Option.
+    presence = {f"{k}.present" for k, v in info.parameters.items() if v == "int | None"}
+    inputs = [(k, c) for k, c in info.columns.items() if k not in presence]
     params = [f"x{i}" for i in range(len(inputs))]
     scope = {k: field(col.kind, x) for (k, col), x in zip(inputs, params, strict=True)}
     pre = [
-        assertion(ir.Compare(ir.Read(k, fn.lineno), op, n), scope)
+        assertion(claim, scope)
         for k, col in inputs
-        for op, n in col.bounds
+        for claim in col.claims(k, fn.lineno)
     ]
     pre.extend(assertion(c, scope) for p in fn.requires for c in p.claims)
     result = "ℤ"
@@ -76,7 +78,7 @@ def declarations(fn, names, first, targets):
         out = {k: v.replace("out", "out.0") for k, v in out.items()}
         out.update({"old_" + k: scope[k] for k in port.fields})
         out.update({k: f"out.{i + 1}" for i, k in enumerate(port.fields)})
-    tactic = "grind (linear)" if port else _TACTIC
+    tactic = "grind (linear, division)" if port else _TACTIC
     post = [assertion(c, scope | out) for c in fn.result_checks]
     post.extend(assertion(c, scope | out) for p in fn.ensures for c in p.claims)
     leaf = evidence(len(post), tactic)

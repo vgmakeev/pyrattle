@@ -35,11 +35,12 @@ def decision(fn, test, env):
     claims = [assertion(c, env) for c in contract.claims]
     accepted = "((cond out (of_nat 1) (of_nat 0)) ≡ (of_nat 1))"
     post = [f"({accepted} → {c})" for c in claims]
-    proof = ["(λ yes. omega linear)" for _ in claims]
+    tactic = "omega (linear, division)" if fn.info.model_wp else "omega linear"
+    proof = [f"(λ yes. {tactic})" for _ in claims]
     if contract.exact:
         post.append("(" + " → ".join([*claims, accepted]) + ")")
         args = " ".join(f"c{i}" for i in range(len(claims)))
-        proof.append(f"(λ {args}. omega linear)")
+        proof.append(f"(λ {args}. {tactic})")
     leaf = pair(proof)
     body = branch(
         test, Program("(done true)", leaf), Program("(done false)", leaf), env, count()

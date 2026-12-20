@@ -18,6 +18,11 @@ class Read:
 
 
 @dataclass(frozen=True)
+class Sum:
+    owner: Read
+
+
+@dataclass(frozen=True)
 class Length:
     owner: Read
 
@@ -41,7 +46,7 @@ class Item:
     key: int | str
 
 
-type Scalar = int | Read | Length | Arithmetic | Presence | Item
+type Scalar = int | Read | Sum | Length | Arithmetic | Presence | Item
 
 
 @dataclass(frozen=True)
@@ -63,15 +68,20 @@ class Junction:
     lineno: int
 
 
-type Decision = bool | Compare | Negate | Junction
-
-
 @dataclass(frozen=True)
 class Universal:
     owner: str
     claim: Compare
     lower: Scalar | None = None
     upper: Scalar | None = None
+
+
+@dataclass(frozen=True)
+class Exists:
+    query: Universal
+
+
+type Decision = bool | Compare | Negate | Junction | Exists
 
 
 @dataclass(frozen=True)
@@ -84,6 +94,7 @@ class Predicate:
     exact: bool = False
     when: tuple[Compare, ...] = ()
     universals: tuple[Universal, ...] = ()
+    exists: Universal | None = None
 
 
 @dataclass(frozen=True)

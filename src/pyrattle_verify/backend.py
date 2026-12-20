@@ -20,7 +20,7 @@ from .witnesses import admission, solver_module, violation
 
 def generate(goals: list[tuple[Function, Goal]], *, assemble=None) -> str:
     lines = [
-        "from native.Int use linear, of_nat, ℤ, ◌-◌, ◌+◌, ◌*◌, ◌≤◌, ◌<◌",
+        "from native.Int use min, max, abs, linear, of_nat, ℤ, ◌-◌, ◌+◌, ◌*◌, ◌≤◌, ◌<◌",
         "from std.Path use ◌≡◌",
         "from std.Logic use ◌≢◌",
     ]
@@ -403,9 +403,24 @@ def check_source(
         or fn.info.result_model
         for fn in functions
     ):
-        assumptions = [
-            "Pydantic v2 enforces supported constraints on successful validation"
-        ]
+        assumptions = []
+        if any(
+            fn.info.validate_call
+            or fn.info.validations
+            or fn.info.records.keys() - fn.info.ports.keys() - fn.info.frozen_records
+            or (
+                fn.info.result_model is not None
+                and "result" not in fn.info.frozen_records
+            )
+            for fn in functions
+        ):
+            assumptions.append(
+                "Pydantic v2 enforces supported constraints on successful validation"
+            )
+        if any(fn.info.frozen_records for fn in functions):
+            assumptions.append(
+                "Frozen dataclasses use the generated initializer and checked guards"
+            )
         if any(fn.info.records.keys() - fn.info.ports.keys() for fn in functions):
             assumptions.append(
                 "model arguments satisfy their schemas and stay unchanged"

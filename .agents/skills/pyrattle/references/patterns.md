@@ -60,13 +60,14 @@ For [direct recursion](../../../../examples/recursion.py) put `decreases(n)` fir
 ## Records and symbolic keys
 
 - [Return a variant](../../../../examples/unions_nested.py) directly. Use `isinstance(result, Ok) == (n >= 0)` for the tag and a guarded equality for the payload. Consume a union argument with a direct `isinstance` branch or exhaustive class patterns. Use keyword patterns for Pydantic records.
-- Declare a child record before its parent. Give the child a construction guard and assert the complete path, such as `result.shipping.code == order.shipping.code`. For a record list, pair `all(row.quantity >= 0 for row in items)` with `sum(row.quantity for row in items)`. Keep the projected integer column read-only.
+- Declare a child record before its parent. Give the child a construction guard and assert the complete path, such as `result.shipping.code == order.shipping.code`. For a record list, pair `all(row.quantity >= 0 for row in items)` with `sum(row.quantity for row in items)`. Use [weighted sums](../../../../examples/record_lists.py) for multiple fields from the same row. After `items.append(LineItem(price, qty))`, relate the returned sum to `sum(x.price * x.qty for x in old_items) + price * qty`. For replacement, prove the index is valid and subtract the old row's contribution.
+- Use exact [bytes](../../../../examples/binary_receipts.py) for opaque data. Check a literal prefix with `data.startswith(b"PR\x00")`. Include a short input, a trailing NUL and an incorrect digest in tests. Keep byte equality separate from claims about how the digest was computed.
 - [Prove membership](../../../../examples/sets_dicts_graphs.py) before `d[k]` or `s.remove(k)`. Use `d.get(k, 0)` or `s.discard(k)` only if absence is legal. Use `old_roles <= roles` to preserve all previous members. Supply distinct mutable arguments.
 - For a ranked edge require both endpoint memberships, both rank entries and strict increase. Test removal of the strict inequality with equal ranks.
 
 ## Alternatives and helper contracts
 
-The [0.1.5 replay](../../../../docs/ir-rules.md#coverage-and-trust) covers 133 functions in 47 modules and 575 declarations.
+The [0.1.6 replay](../../../../docs/ir-rules.md#coverage-and-trust) covers 139 functions in 49 modules and 632 declarations.
 
 - For [finite states](../../../../examples/enums_fsm.py), use `status in (State.OPEN, State.CLOSED)` for an input domain. For transitions, write `(before == State.OPEN and result == State.CLOSED) or (before == State.CLOSED and result == State.CLOSED)` when both source states must close. Test a wrong pair as well as an invalid tag.
 - Combine pure comparisons inside `@requires`, `@ensures` or `invariant`. Keep each operand in the same projected domain. Use exact decimal literals, compatible scales and UTC timestamps. Give partial operations their own safety proof.

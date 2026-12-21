@@ -13,6 +13,17 @@ Start at the project root with an installed AnTT binding. In the source tree, [A
 2. In a fresh directory run `pyrattle demo --out my-check` and `pyrattle check my-check/checkout.py --wp-only --no-cache --emit checkout.antt`. Use the printed command to remove commit in a temporary copy. Expect a failed WP obligation. Audit the original to see why dropping notify survives.
 3. Run `pyrattle replay checkout.antt --json`. Require `proven`, `kernel_checked: true`, zero holes and zero axioms. Compare the SHA-256 and declaration count with a trusted emission. Replay cannot establish which Python source generated the file.
 
+## Carry a proof between environments
+
+Use new filenames for both outputs. Keep the receipt in a trusted build or review channel. Copy the certificate beside it and pass the intended source explicitly in CI.
+
+```sh
+pyrattle check my-check/checkout.py --wp-only --emit verified.antt --manifest receipt.json --json
+pyrattle replay --manifest receipt.json --source my-check/checkout.py --json
+```
+
+Require `source_checked` as well as `kernel_checked`. A digest mismatch means the input bytes, sibling set or certificate changed. Investigate the diff before generating a new receipt. See the [examples](../../../examples/README.md) for byte predicates and row updates.
+
 ## Verify the rule
 
 1. Identify the intended output, observable mutations and legal inputs. Preserve the failing example. Keep external calls behind [contracted protocols](references/frameworks.md).

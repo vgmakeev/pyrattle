@@ -41,4 +41,4 @@ The [adapter assumptions](../../../docs/threat-model.md#protocol-adapters) are p
 
 Use a named one-hop import such as `from .helpers import Request, Receipt, make`. Keep the exported helper under outermost `@verified` and import the same model classes explicitly. The checker replays the helper theorem inside the client artifact. At runtime the wrapper checks the original bindings before dispatch. Test a replacement of the client's module binding in both import modes.
 
-The [acceptance set](../../../docs/ir-rules.md#coverage-and-trust) comprises 133 functions, 47 modules and 575 standalone declarations. Keep adapter implementation tests separate from those proofs.
+The [acceptance set](../../../docs/ir-rules.md#coverage-and-trust) comprises 139 functions, 49 modules and 632 standalone declarations. Keep adapter implementation tests separate from those proofs.

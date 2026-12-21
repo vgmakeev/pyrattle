@@ -287,6 +287,12 @@ def append(
         )
     else:
         blocks, ruleset = [], shared_rules
+    if any(fn.info.rows for fn in candidates):
+        from .row_rules import helpers as row_helpers
+
+        more, row_names = row_helpers(first + len(declarations) + len(blocks))
+        ruleset = ruleset | row_names
+        blocks.extend(more)
     for existential, needed in [
         (False, any(fn.info.summation for fn in candidates)),
         (True, any(p.exists is not None for fn in candidates for p in fn.ensures)),
@@ -319,7 +325,11 @@ abbrev {route} : {{R : Type 0}} → (ℤ ⊎ ℤ) → {code} R → {code} R → 
             or heap_wp.candidate(fn)
         ):
             try:
-                if fn.info.union:
+                if fn.info.rows:
+                    from .row_wp import declarations as row_declarations
+
+                    extra = row_declarations(fn, ruleset, offset)
+                elif fn.info.union:
                     extra = sums.declarations(fn, names=ruleset, first=offset)
                 elif fn.info.maps:
                     extra = functional.declarations(fn, ruleset, offset)
@@ -346,6 +356,18 @@ abbrev {route} : {{R : Type 0}} → (ℤ ⊎ ℤ) → {code} R → {code} R → 
                 continue
             if not checked:
                 declarations.extend(blocks)
+            if fn.direct_wp and (source := fn.source_expression) is not None:
+                from .source_expression import TranslationError
+
+                if source.parameters != tuple(
+                    fn.info.columns
+                ) or source.fields != tuple(fn.info.result_fields):
+                    raise TranslationError(f"{fn.name}: projected field order differs")
+                args = " ".join(f"x{i}" for i in range(len(source.parameters)))
+                equality = f"goal{offset + len(extra)}"
+                extra.append(f"""-- Python return equality for {fn.name}
+{equality} : ({args} : ℤ) → {run} (goal{offset} {args}) ≡ {source.value}
+{equality} {args} = refl""")
             declarations.extend(extra)
             owners[fn.name].wp_start = offset
             checked.append(fn.name)

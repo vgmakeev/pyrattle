@@ -1,6 +1,6 @@
 # PyRattle examples
 
-These 47 modules contain all 133 functions in the [acceptance suite](../pyproject.toml). Start with [setup](../README.md#try-it), then run these commands from the repository root. Replace the module path with any entry below.
+These 49 modules contain all 139 functions in the [acceptance suite](../pyproject.toml). Start with [setup](../README.md#try-it), then run these commands from the repository root. Replace the module path with any entry below.
 
 ```sh
 uv run --no-sync pyrattle doctor --strict
@@ -80,6 +80,7 @@ Choose a fresh filename for each emission. Use `uv run --no-sync pyrattle check 
 
 | Module | Functions | What to look for |
 |---|---|---|
+| [binary_receipts.py](binary_receipts.py) | `has_header`, `checked_digest`, `handoff` | Check byte prefixes, exact digests and two protocol stages. |
 | [framework_boundaries.py](framework_boundaries.py) | `settle_and_notify`, `available_after`, `charge`, `pay_order` | Order effects and handle an optional adapter result. |
 | [protocol_models.py](protocol_models.py) | `confirm`, `reschedule`, `compute_payable`, `submit_discounted` | Call a decimal helper inside a typed protocol client. |
 | [exceptions_context.py](exceptions_context.py) | `explicit_cleanup`, `managed_cleanup`, `commit_on_return` | Compare explicit cleanup with context exit on return or exception. |
@@ -88,6 +89,7 @@ Choose a fresh filename for each emission. Use `uv run --no-sync pyrattle check 
 
 | Module | Functions | What to look for |
 |---|---|---|
+| [record_lists.py](record_lists.py) | `cart_subtotal`, `add_line_item`, `replace_last_item` | Sum products on the same row and prove append and replacement deltas. |
 | [unions_nested.py](unions_nested.py) | `classify`, `or_zero`, `signed_result`, `copy_order`, `total_quantity` | Handle both outcomes, nested fields and lists of records. |
 
 ## Sets, Dictionaries & Graphs

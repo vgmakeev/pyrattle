@@ -294,7 +294,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     original = inspect.unwrap(fn)
     path = Path(original.__code__.co_filename)
     try:
-        source = path.read_text(encoding="utf-8")
+        source = path.read_bytes().decode("utf-8")
         siblings = sibling_sources(path, source)
         checked = (
             _verify_module(source, siblings)
@@ -385,7 +385,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                     if type(value) is not list:
                         raise TypeError("expected an exact list of records")
                     for row in value:
-                        validate(row, info.views[key][0], info, namespace)
+                        validate(row, info.views[key], info, namespace)
                 else:
                     validate(value, domain, info, namespace)
                 continue

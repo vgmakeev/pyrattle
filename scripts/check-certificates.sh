@@ -15,7 +15,7 @@ run_checker_tool() {
 }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal protocol_models builtins_aggregates dataclasses_stdlib strings_ownership exceptions_context unions_nested sets_dicts_graphs
+for example in maximum distance balance local_total stock transfer slots state effects quantity payment pricing shipping batches collections_total loops conditional_state branch_loop nested resize conditional_calls packing cascade stack cell_loop tail stack_calls resize_loop pop_index index_loop stack_loop quantifiers recursion pydantic_models safety_shield framework_boundaries arithmetic_divmod enums_fsm temporal money_decimal protocol_models builtins_aggregates dataclasses_stdlib strings_ownership exceptions_context unions_nested sets_dicts_graphs binary_receipts record_lists
 do
     run_checker_tool pyrattle check --no-cache "examples/$example.py" --require-ir --json --z3 "${PYRATTLE_Z3:-off}" --emit "$out/$example.antt" >"$out/$example.json" || {
         cat "$out/$example.json" >&2
@@ -99,7 +99,15 @@ pricing.pair_price pricing.confirmed_discount maximum.maximum
 distance.distance local_total.add transfer.positive_part
 shipping.delivery_fee batches.triple batches.available batches.spread
 local_total.price slots.last_price stack.pop_latest
+arithmetic_divmod.split_bill arithmetic_divmod.half_floor arithmetic_divmod.fee_bps
+builtins_aggregates.clamp builtins_aggregates.abs_diff binary_receipts.checked_digest
+binary_receipts.has_header dataclasses_stdlib.discount_quote enums_fsm.advance
+enums_fsm.pay money_decimal.split_amount money_decimal.apply_discount
+temporal.renew temporal.extend_window strings_ownership.checked_owner
+pydantic_models.interval_width pydantic_models.settle
 """.split())
+if len(translated) < 43:
+    raise SystemExit("Expected at least 43 independent source return checks")
 if lost := expected - translated:
     raise SystemExit(f"Lost source-to-IR expression checks for {sorted(lost)}")
 print(f"{len(translated)} source-to-IR return equalities replayed")
@@ -110,10 +118,10 @@ stack_loop.climb stack_loop.raise_top stack_loop.check_removals
 if lost := expected_steps - steps:
     raise SystemExit(f"Lost stack transition checks for {sorted(lost)}")
 print(f"{len(steps)} source-to-IR stack step checks replayed")
-if len(wp) != 133:
-    raise SystemExit(f"Expected 133 distinct WP proofs, got {len(wp)}")
+if len(wp) != 139:
+    raise SystemExit(f"Expected 139 distinct WP proofs, got {len(wp)}")
 print(f"{len(wp)} WP proofs replayed, matching IR coverage for every module")
-if len(reports) != 47 or functions != 133:
+if len(reports) != 49 or functions != 139:
     raise SystemExit("Unexpected fixture coverage")
 print(f"{functions} functions, {obligations} path obligations, {len(reports)} artifacts replayed")
 text, count = bundle(modules)

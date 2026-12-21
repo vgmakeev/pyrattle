@@ -15,6 +15,7 @@ from itertools import islice
 class SourceExpression:
     parameters: tuple[str, ...]
     value: str
+    fields: tuple[str, ...] = ()
 
 
 class OutsideSource(Exception):
@@ -340,4 +341,14 @@ def expression(
             evaluate(node.body, {name: f"x{i}" for i, name in enumerate(params)}),
         )
     except (OutsideSource, IndexError):
+        return None
+
+
+def projected(tree, node) -> SourceExpression | None:
+    """Read a flat typed signature and its return independently of model lowering."""
+    from .source_models import read
+
+    try:
+        return read(tree, node)
+    except (OutsideSource, ValueError, TypeError, KeyError, IndexError):
         return None

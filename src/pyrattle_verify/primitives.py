@@ -15,11 +15,22 @@ class Absolute(ast.operator): ...
 class TextLength(ast.operator): ...
 
 
-SCALARS = {"min": Minimum, "max": Maximum, "abs": Absolute, "$strlen": TextLength}
+class Prefix(ast.operator): ...
+
+
+SCALARS = {
+    "$prefix": Prefix,
+    "min": Minimum,
+    "max": Maximum,
+    "abs": Absolute,
+    "$strlen": TextLength,
+}
 RADIX = 1 << 63
 
 
 def render(op, left, right) -> str | None:
+    if op is Prefix:
+        return f"({left} % {right})"
     if op is TextLength:
         # Every nonempty code is at least its length. The minimum covers "".
         return f"(min {left} ((({left} - of_nat 1) % of_nat {RADIX}) + of_nat 1))"
@@ -31,6 +42,8 @@ def render(op, left, right) -> str | None:
 
 
 def evaluate(op, x, y):
+    if op is Prefix:
+        return x % y
     if op is TextLength:
         y = (x - 1) % RADIX + 1
     if op is Absolute:

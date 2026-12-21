@@ -291,6 +291,11 @@ def prepare_inputs(fn: Function):
         return {}
     symbols = {name: Term(f"x{i}") for i, name in enumerate(fn.names)}
     info = fn.info
+    if info.rows:
+        from .row_lists import prepare
+
+        prepare(fn, symbols)
+        return {}
     base = inputs(info, symbols)
     fn.inputs = [
         comparison(symbols[key], op, constant(n))

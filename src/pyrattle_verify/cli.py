@@ -53,10 +53,13 @@ def check(
     require_ir=True,
     audit_limit=None,
     cache=None,
+    manifest=None,
 ):
     source = ""
     try:
-        source = path.read_text(encoding="utf-8")
+        source = path.read_bytes().decode("utf-8")
+        if manifest is not None and manifest.exists():
+            raise FileExistsError("Receipt already exists")
         if discover and not marked(source):
             return None
         if audit_limit is not None:
@@ -93,6 +96,10 @@ def check(
             "wp" if wp_only else "whole-function" if require_ir else "paths"
         )
         report["cached"] = False
+        if manifest is not None and report["status"] == "proven":
+            from .receipts import write
+
+            write(manifest, path, source, siblings, emit, report)
         if entry:
             reports_cache.write(entry, report)
         return report
@@ -369,6 +376,9 @@ def _check_options(parser):
         default=None,
         help="Reuse successful local check reports (default off)",
     )
+    parser.add_argument(
+        "--manifest", type=Path, help="Write a proof receipt alongside --emit"
+    )
     coverage = parser.add_mutually_exclusive_group()
     coverage.add_argument(
         "--require-ir",
@@ -415,7 +425,13 @@ def main(argv=None):
     replay = commands.add_parser(
         "replay", help="Recheck a saved AnTT certificate without the cache"
     )
-    replay.add_argument("file", type=Path)
+    replay.add_argument("file", type=Path, nargs="?")
+    replay.add_argument(
+        "--manifest", type=Path, help="Validate a portable proof receipt"
+    )
+    replay.add_argument(
+        "--source", type=Path, help="Require this source and its sibling files to match"
+    )
     replay.add_argument("--json", action="store_true")
     demo = commands.add_parser(
         "demo", help="Create a checkout example and runtime test"
@@ -440,15 +456,28 @@ def main(argv=None):
             report = environment()
             code = 2 if args.strict and not report["ready_for_verify"] else 0
         else:
-            report = artifact(args.file)
+            if not args.manifest and (not args.file or args.source):
+                parser.error(
+                    "replay requires an artifact or --manifest. --source requires --manifest"
+                )
+            report = artifact(args.file, args.manifest, args.source)
             code = exit_code(report)
         if args.json:
             print(json.dumps({"schema_version": 1, **report}, ensure_ascii=False))
         elif args.command == "doctor":
             show_environment(report)
         else:
-            display(args.file, report)
+            display(args.file or args.manifest, report)
         return code
+    if args.manifest and (
+        not args.emit
+        or not args.require_ir
+        or args.command != "check"
+        or args.emit == args.manifest
+    ):
+        parser.error(
+            "--manifest requires check with --emit and a distinct receipt path, without --paths-only"
+        )
     audit_limit = None
     if args.command == "audit":
         if not args.require_ir or args.emit is not None or args.wp_only:
@@ -489,6 +518,7 @@ def main(argv=None):
             args.file,
             args.z3,
             args.emit,
+            manifest=args.manifest,
             cache=args.cache,
             wp_only=args.wp_only,
             require_ir=args.require_ir,

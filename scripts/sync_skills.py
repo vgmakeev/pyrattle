@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Publish the canonical skills as regular files that GitHub and agents can open."""
 
 from pathlib import Path

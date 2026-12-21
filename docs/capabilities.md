@@ -35,7 +35,7 @@ On macOS arm64 with Python 3.14 and Rust 1.97.1, the main AnTT kernel accepted s
 The following are design targets, not current guarantees.
 
 1. **Typed intermediate representation.** The solver-independent expression tree now feeds AnTT, optional Z3 and concrete witness replay. Add explicit sorts and Python source spans to all nodes. Test operators against CPython on signed inputs. Prove each lowering rule against a small interpreter defined in AnTT. The kernel checks WP composition over the emitted IR. The Python frontend still selects operations and contracts, with independent checks for a subset of translations.
-2. **Data models.** Extend the existing record sums to heterogeneous payloads, correlated columns, general options and tuples. Encode exhaustiveness, constructor invariants, lengths and indexing obligations. Extend quantified properties of arbitrary-length lists to relations between old and new values at each index. Mutable references require explicit alias and write permissions.
+2. **Data models.** Extend the existing record sums to heterogeneous payloads, relations across multiple lists, general options and tuples. Encode exhaustiveness, constructor invariants, lengths and indexing obligations. Extend quantified properties of arbitrary-length lists to relations between old and new values at each index. Mutable references require explicit alias and write permissions.
 3. **Proof authoring.** Stable goal identifiers, separate AnTT lemmas and proof files, checked proof dependencies and no silent axioms. Extend direct recursion to mutually recursive functions with a shared measure. Keep mathematical termination separate from CPython stack limits.
 4. **Effects and exceptions.** Extend explicit local raises and checked cleanup to exceptional adapter returns. Require contracts for external operations and surface unverified assumptions. An I/O trace can describe allowed calls, but a trace alone cannot establish that a remote service follows its specification.
 5. **Concurrency.** Model atomic transitions, interleavings, lock order and cancellation for a restricted API. Prove the correspondence to the actual runtime separately. Arbitrary CPython callbacks, native extensions and scheduling are outside this boundary.
@@ -62,7 +62,7 @@ The projected fragment supports direct functions and frozen records. Use named i
 
 ## Composing verified helpers
 
-The 0.1.5 example suite checks 133 functions in 47 modules. The standalone WP bundle has 575 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
+The 0.1.6 example suite checks 139 functions in 49 modules. The standalone WP bundle has 632 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
 
 - [Transition contracts](../examples/enums_fsm.py) combine comparisons with `and`, `or` and finite tuple membership. The same integer encoding works over projected scalar fields, fixed-scale decimals, UTC instants, dates and durations. Use equality for tags and text.
 - [Protocol clients](../examples/protocol_models.py) can call typed helpers before invoking a method. Direct calls use the established postcondition and result bounds. Narrow input domains must be justified at each call.
@@ -71,7 +71,9 @@ The 0.1.5 example suite checks 133 functions in 47 modules. The standalone WP bu
 ## Control and structured data
 
 - [Typed cleanup](../examples/exceptions_context.py) verifies explicit local exceptions and contracted synchronous context managers. A counter distinguishes commit from rollback even though both leave the transaction closed.
-- [Record sums](../examples/unions_nested.py) support a pair of integer-field dataclasses or Pydantic records, tag tests and class patterns. Nested records carry child invariants. Read one integer field from an arbitrary-length list of records by index or through a quantified predicate or sum.
+- [Record sums](../examples/unions_nested.py) support a pair of integer-field dataclasses or Pydantic records, tag tests and class patterns. Nested records carry child invariants. [Record lists](../examples/record_lists.py) support a single list of flat integer records, per-row conjunctions, sums of products, and one constructor append or indexed replacement followed by an integer return. Bounds, model guards, aggregate changes and final invariants are proof obligations.
+- [Binary values](../examples/binary_receipts.py) support literals, length, equality, inequality and single literal prefixes. The runtime accepts exact `bytes`, including in records and protocols.
+- [Proof receipts](ir-rules.md#proof-receipts) support default and WP-only single-file emissions. The suite includes 43 independent return comparisons.
 - [Keyed collections](../examples/sets_dicts_graphs.py) model `int` and `str` keys, exact sets and integer-valued dictionaries. A set removal or dictionary subscript needs membership evidence. Subset postconditions express preservation across insertion.
 - [Fragment limits](python-semantics.md#direct-wp-fragments-in-013) describe the accepted shapes. Each uses direct WP and the shared AnTT kernel. An example for one fragment does not establish that all combinations are supported.
 

@@ -5,6 +5,7 @@ from copy import deepcopy
 
 from ..schemas import reject
 from . import Boundary, Model, enums, temporal
+from .binary import BINARY, Binary, prefix
 from .calls import Calls, Signature
 from .decimal import LIMIT, Fixed, fixed
 from .enums import Tags
@@ -27,7 +28,7 @@ def compatible(a, b):
     if isinstance(a, Fixed) and isinstance(b, Fixed):
         return a.scale == b.scale
     if isinstance(a, Text) and isinstance(b, Text):
-        return True
+        return a.name == b.name
     return a == b
 
 
@@ -49,16 +50,17 @@ class Registry:
             and name(ann.value) == "Annotated"
             and isinstance(ann.slice, ast.Tuple)
             and len(ann.slice.elts) == 2
-            and name(ann.slice.elts[0]) == "str"
+            and name(ann.slice.elts[0]) in {"str", "bytes"}
             and "Annotated" in self.imports
         ):
             if value is not None:
                 reject(ann, "unexpected string default")
             value = ann.slice.elts[1]
-            key = "str"
-        if key == "str":
+            key = name(ann.slice.elts[0])
+        if key in {"str", "bytes"}:
+            model = TEXT if key == "str" else BINARY
             if value is None:
-                return TEXT
+                return model
             from ..schemas import _int_field
 
             low, high = TEXT.low, TEXT.high
@@ -69,7 +71,7 @@ class Registry:
                     high = min(high, n)
             if low > high:
                 reject(ann, "empty string domain")
-            return Text("str", low, high)
+            return type(model)(key, low, high)
         if key in self.enums:
             model = self.enums[key]
         elif key in TYPES and key in self.imports:
@@ -251,7 +253,7 @@ class Registry:
         # validation of raw bytes, which has a separate IR and proof rule.
         uses_text_or_literal = any(
             (isinstance(n, ast.Subscript) and name(n.value) == "Literal")
-            or name(n) == "str"
+            or name(n) in {"str", "bytes"}
             for n in ast.walk(tree)
         )
         for key, fn in (external or {}).items():
@@ -504,6 +506,8 @@ class Lower:
         match node:
             case ast.Name(id=key):
                 return node, self.slots.get(key)
+            case ast.Constant(value=bytes() as b):
+                return ast.Constant(BINARY.encode(b, {})), BINARY
             case ast.Constant(value=str() as s):
                 return ast.Constant(TEXT.encode(s, {})), TEXT
             case ast.Constant(value=v) if type(v) is bool:
@@ -603,6 +607,15 @@ class Lower:
 
         node = membership(node)
         match node:
+            case ast.Call(
+                func=ast.Attribute(value=x, attr="startswith"),
+                args=[ast.Constant(value=bytes() as b)],
+                keywords=[],
+            ):
+                value, unit = self.value(x)
+                if not isinstance(unit, Binary):
+                    reject(node, "expected bytes for startswith")
+                return ast.copy_location(prefix(value, b), node)
             case ast.Call(func=ast.Name(id="all" | "any")):
                 return node
             case ast.Constant(value=bool()):
@@ -628,7 +641,13 @@ class Lower:
             case ast.Compare(
                 left=ast.Name(id="result"),
                 ops=[ast.Eq()],
-                comparators=[(ast.Compare() | ast.BoolOp()) as test],
+                comparators=[
+                    (
+                        ast.Compare()
+                        | ast.BoolOp()
+                        | ast.Call(func=ast.Attribute(attr="startswith"))
+                    ) as test
+                ],
             ):
                 node.comparators = [self.condition(test)]
             case ast.Compare():
@@ -706,7 +725,13 @@ class Lower:
                     self.slots.get(ast.unparse(field)) == FLAG
                 ):
                     stmt.value = self.condition(field)
-                case ast.Return(value=(ast.Compare() | ast.BoolOp()) as test):
+                case ast.Return(
+                    value=(
+                        ast.Compare()
+                        | ast.BoolOp()
+                        | ast.Call(func=ast.Attribute(attr="startswith"))
+                    ) as test
+                ):
                     stmt.value = self.condition(test)
                 case ast.Return(value=ast.expr() as v):
                     stmt.value = self.expect(v, self.slots.get("result"))

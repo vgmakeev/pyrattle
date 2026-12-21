@@ -37,7 +37,7 @@ def dependencies(path: Path, source: str) -> tuple[Dependency, ...]:
             Dependency(
                 key,
                 tuple(a.name for a in stmt.names),
-                sibling.read_text(encoding="utf-8"),
+                sibling.read_bytes().decode("utf-8"),
             )
         )
     return tuple(result)

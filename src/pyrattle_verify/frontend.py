@@ -1297,7 +1297,7 @@ def lower(
 
     private = deepcopy(tree)
     managers = contexts(private)
-    from . import functional, records, sums
+    from . import functional, records, row_lists, sums
     from .models.calls import stage_calls
 
     stage_calls(private, external)
@@ -1310,7 +1310,10 @@ def lower(
     }
     projected = {}
     boundaries = projections.project(
-        private, skip=maps | unions.keys(), projected=projected, external=external
+        private,
+        skip=maps | unions.keys() | views.keys(),
+        projected=projected,
+        external=external,
     )
     imported, models, nodes = declarations(private, boundaries)
     attach(managers, models)
@@ -1329,7 +1332,9 @@ def lower(
     ):
         raise ValueError("quantifiers require unshadowed builtins")
     definitions = [
-        functional.lower(node, imported)
+        row_lists.lower(node, imported, models, shapes, views[node.name], projected)
+        if node.name in views
+        else functional.lower(node, imported)
         if node.name in maps
         else sums.lower(node, imported, models, shapes, unions[node.name])
         if node.name in unions
@@ -1400,6 +1405,22 @@ def lower(
         source = (
             None if fn.direct_wp else source_expression(originals[fn.name], originals)
         )
+        if (
+            fn.direct_wp
+            and (fn.info.model_wp or fn.info.division)
+            and not (
+                fn.info.ports
+                or fn.info.views
+                or fn.info.union
+                or fn.callees
+                or fn.info.refined
+                or fn.info.validations
+                or fn.info.disjoint
+            )
+        ):
+            from .source_expression import projected as projected_source
+
+            source = projected_source(tree, originals[fn.name])
         ordered.append(replace(fn, source_expression=source))
     if len(ordered) != len(definitions):
         raise ValueError("incomplete function traversal")

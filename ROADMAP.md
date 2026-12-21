@@ -20,12 +20,16 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 | Check | Acceptance criterion |
 |---|---|
-| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 47 modules, 133 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
+| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 49 modules, 139 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
 | Direct weakest preconditions (WP) | The same functions pass without path obligations or Z3. Replay the standalone bundle with one shared soundness theorem, no holes and no added axioms. |
-| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 62 use direct WP. |
+| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 68 use direct WP. |
 | [Rattle parity](docs/parity.md) | Reproduce the pinned 21-scenario matrix. Keep reference-machine observations, Python proofs and upstream proof verdicts separate. |
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
+
+## 0.1.6 receipts and data models
+
+[Receipts](docs/ir-rules.md#proof-receipts) bind proof bytes to source snapshots. [Binary values](examples/binary_receipts.py) preserve length and leading or trailing zero bytes. [Record lists](examples/record_lists.py) retain field correlations through a fold, append or indexed replacement. The independent return comparison now covers 43 functions, including typed record constructors and division.
 
 ## 0.1.5 tools
 
@@ -39,7 +43,7 @@ The [Python frontend](docs/python-semantics.md) and its translation to AnTT rema
 
 [Typed exits](examples/exceptions_context.py) distinguish explicit raises from normal completion and returns. [Record sums and projections](examples/unions_nested.py) check both variants, nested field invariants and read-only integer columns. [Functional maps](examples/sets_dicts_graphs.py) support symbolic keys, membership obligations and point updates. All three use direct WP and the existing core soundness theorem.
 
-The next composition gaps are exceptional outcomes from adapter calls, payloads beyond integer records, correlated record columns and symbolic updates across calls. Keep each extension separate from claims about upstream equivalence.
+The next composition gaps are exceptional outcomes from adapter calls, payloads beyond integer records, multiple successive row updates and symbolic updates across calls. Keep each extension separate from claims about upstream equivalence.
 
 ## Next milestones
 

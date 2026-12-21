@@ -256,13 +256,18 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
             )
         except TranslationError as exc:
             return {"status": "unsupported", "stage": "translation", "reason": str(exc)}
+    artifact_hash = None
     if emit and not (require_ir and skipped):
-        with emit.open("x", encoding="utf-8") as output:
-            output.write(
-                combined
-                if require_ir or any(f.node.direct_wp for f in functions)
-                else proof
-            )
+        from .receipts import digest
+
+        emitted = (
+            combined
+            if require_ir or any(f.node.direct_wp for f in functions)
+            else proof
+        ).encode()
+        with emit.open("xb") as output:
+            output.write(emitted)
+        artifact_hash = digest(emitted)
     for fn in functions:
         status = admission(fn, solver)
         evidence = "z3_unsat" if status == "unsat" else "kernel_contradiction"
@@ -315,6 +320,8 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
                 if (issue := violation(fn, goal, solver)) is not None:
                     return issue
     report = prove(combined, count)
+    if artifact_hash:
+        report["artifact_sha256"] = artifact_hash
     if require_ir and skipped and report["status"] == "proven":
         return {
             "status": "unsupported",

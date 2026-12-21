@@ -16,7 +16,7 @@ from .primitives import SCALARS, render
 from .source_expression import TranslationError
 
 _IMPORTS = """from Prim.Native.Nat use ℕ, zero, suc
-from native.Int use up, of_nat-up, of_nat-suc, ltb, leb, eqb
+from native.Int use mul_nonneg, up, of_nat-up, of_nat-suc, ltb, leb, eqb
 from std.Path use refl, sym
 from std.Bool use Bool, cond, true, false, ◌||◌, false≢true
 from std.List use any

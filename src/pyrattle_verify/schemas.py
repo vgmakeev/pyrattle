@@ -323,6 +323,7 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
             if isinstance(part, ast.Name) and part.id not in {
                 "self",
                 "$strlen",
+                "$prefix",
                 "len",
                 "min",
                 "max",
@@ -416,7 +417,8 @@ class Layout:
     union: Any = None
     shapes: dict[str, Any] = field(default_factory=dict)
     nested: set[str] = field(default_factory=set)
-    views: dict[str, tuple[str, str]] = field(default_factory=dict)
+    rows: Any = None
+    views: dict[str, str] = field(default_factory=dict)
     maps: dict[str, str] = field(default_factory=dict)
     map_literals: tuple[int, ...] = ()
     text_literals: tuple[int, ...] = ()

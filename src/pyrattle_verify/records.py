@@ -1,4 +1,4 @@
-"""Flatten paths and project read-only lists of records to a selected column."""
+"""Flatten paths and identify lists of records before projection."""
 
 import ast
 from copy import deepcopy
@@ -88,76 +88,6 @@ class Paths(ast.NodeTransformer):
         return self.generic_visit(node)
 
 
-class ColumnView(ast.NodeTransformer):
-    def __init__(self, root, shape):
-        self.root = root
-        self.shape = shape
-        self.field = ""
-
-    def select(self, node):
-        if self.field and self.field != node.attr:
-            reject(node, "one projected integer field per list")
-        self.field = node.attr
-
-    @override
-    def visit_Call(self, node):
-        match node:
-            case ast.Call(
-                func=ast.Name(id=op),
-                args=[
-                    ast.GeneratorExp(
-                        elt=expr,
-                        generators=[
-                            ast.comprehension(
-                                target=ast.Name(id=v),
-                                iter=ast.Name(id=k),
-                                ifs=[],
-                                is_async=0,
-                            )
-                        ],
-                    )
-                ],
-                keywords=[],
-            ) if k == self.root and op in {"sum", "any", "all"}:
-                if v == k:
-                    reject(node, "generator shadows list")
-                attrs = [
-                    x
-                    for x in ast.walk(expr)
-                    if isinstance(x, ast.Attribute) and key(x.value) == v
-                ]
-                if (
-                    len(attrs) != 1
-                    or sum(
-                        isinstance(x, ast.Name) and x.id == v for x in ast.walk(expr)
-                    )
-                    != 1
-                ):
-                    reject(node, "expected a single field projection")
-                self.select(attrs[0])
-                if op == "sum":
-                    if expr is not attrs[0]:
-                        reject(expr, "expected sum(record.field for record in rows)")
-                    node.args = [ast.Name(self.root, ast.Load())]
-                elif isinstance(expr, ast.Compare) and len(expr.ops) == 1:
-                    if expr.left is attrs[0]:
-                        expr.left = attrs[0].value
-                    elif expr.comparators[0] is attrs[0]:
-                        expr.comparators = [attrs[0].value]
-                    else:
-                        reject(expr, "expected direct field comparison")
-                return node
-            case _:
-                return self.generic_visit(node)
-
-    @override
-    def visit_Attribute(self, node):
-        if isinstance(node.value, ast.Subscript) and key(node.value.value) == self.root:
-            self.select(node)
-            return node.value
-        return self.generic_visit(node)
-
-
 def normalize(tree):
     shapes = {}
     views = {}
@@ -206,22 +136,7 @@ def normalize(tree):
                     and key(ann.slice) in shapes
                 ):
                     item = key(ann.slice)
-                    view = ColumnView(arg.arg, shapes[item])
-                    if any(
-                        isinstance(
-                            s, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Expr)
-                        )
-                        for s in ast.walk(node)
-                    ):
-                        reject(node, "record lists are read-only expressions")
-                    view.visit(node)
-                    if not any(
-                        key(f.target) == view.field and key(f.annotation) == "int"
-                        for f in shapes[item].leaves
-                    ):
-                        reject(node, "expected a projected integer field")
-                    ann.slice = ast.Name("int", ast.Load())
-                    views.setdefault(node.name, {})[arg.arg] = (item, view.field)
+                    views.setdefault(node.name, {})[arg.arg] = item
     ast.fix_missing_locations(tree)
     return shapes, views
 

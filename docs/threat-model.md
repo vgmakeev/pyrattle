@@ -30,6 +30,12 @@ claim about generated machine code.
 | AnTT | The main kernel, mounted libraries, native natural arithmetic, PyO3 bridge and report checks are trusted. The [acceptance gate](../src/pyrattle_verify/backend.py) requires every expected goal to be kernel checked, without holes, axioms or assumed dependencies. Optional Z3 helps search for witnesses. It cannot certify a successful WP proof. |
 | Pydantic and CPython | We assume normal execution of the checked source, standard builtins and decorators, exact primitive types and Pydantic v2 validation consistent with the recognized schema. |
 
+## Return comparisons and portable receipts
+
+The suite independently encodes 43 return expressions from Python syntax, up from 17. AnTT checks definitional equality for these results, including typed field projections, integer division and binary predicates. Source selection, the interpretation of contracts and the correspondence of the two encodings to CPython remain trusted. The row model assumes exact schema instances in an ordinary list and no concurrent writes. The bytes projection models equality and literal headers only.
+
+A [proof receipt](ir-rules.md#proof-receipts) is an unsigned build record. Keep its provenance separate from the artifact. Replay hashes the same bytes it checks and validates the declaration count. It does not regenerate IR, rerun the frontend or authenticate the coverage claims. Check `source_checked` and supply `--source` to require the exact source and direct sibling set. Without source, a successful replay covers the certificate alone.
+
 ## Runtime boundary
 
 The static CLI reads the source without importing it. Importing the module
@@ -79,7 +85,7 @@ Model list fields are read-only during a verified call.
 The [CLI cache](../src/pyrattle_verify/cache.py) is disabled by default. Enable
 it with `--cache` or `cache = true` in `[tool.pyrattle]`. The CLI flag takes
 precedence. The local `.pyrattle_cache/` directory stores successful JSON
-reports. The SHA-256 key includes the source with normalized line endings,
+reports. The SHA-256 key includes the exact UTF-8 source including line endings,
 direct sibling sources and names, check flags, interpreter and tool versions,
 the verifier sources, the native binding and mounted AnTT library contents.
 
@@ -116,7 +122,7 @@ cancellation, retries and the database implementation of rollback remain
 outside the proof.
 
 The frontend selects typed handlers, projects nested fields and selects
-the observed integer column of a record list. These transformations are
+the field order and weight of a record fold. These transformations are
 trusted. Runtime checks require exact variant classes and recursively
 validate the modeled fields. Distinct mutable input roots cannot alias.
 Collection proofs assume ordinary built-in key equality and stable contents

@@ -494,9 +494,15 @@ and the postcondition specialized to the constructed tag. A consumer has
 one theorem case for each tag, with that variant's input guards. A missing
 case requires a proof of false. [Record lowering](../src/pyrattle_verify/records.py)
 flattens nested paths and propagates child invariants into the parent.
-A read-only record list projects to an arbitrary-length integer column.
-Quantification, indexed reads and summation reuse the list rules. State
-any required per-row fact explicitly in the contract.
+The [record list frontend](../src/pyrattle_verify/row_lists.py) keeps each flat record as a product of integers. The [fold lemmas](../src/pyrattle_verify/row_rules.py) quantify over a type, a weight and a per-row predicate. They prove by structural recursion that appending adds the new weight and replacing a valid element subtracts its previous weight before adding the replacement. Both operations preserve pointwise validity. A nonnegative weight yields a nonnegative total. The [WP encoding](../src/pyrattle_verify/row_wp.py) instantiates the shared soundness theorem at the pair of return value and final list. A checked constructor must meet every field bound and guard. A store also requires `-len(xs) <= i < len(xs)`. The current update fragment accepts one list, integer arguments and one write followed by a return. Pure single-field Boolean folds retain the existing witness rule.
+
+### Binary values
+
+The [bytes model](../src/pyrattle_verify/models/binary.py) represents a buffer by its little-endian unsigned value times `R = 2**63` plus its byte length. This is injective on the supported length domain. For a prefix of length `k` with little-endian value `p`, reduce the code modulo `R * 256**k` and test membership in `[p*R + k, (p+1)*R)`. The lower endpoint excludes a shorter buffer padded with zeros. The proof covers exact equality and literal prefixes on the projected values. Digest computation is outside this model.
+
+### Proof receipts
+
+[Schema version 1](../src/pyrattle_verify/receipts.py) records relative source and artifact names, exact SHA-256 digests, direct sibling names and digests, declaration count, coverage names, mode, version and status. Use `check FILE --emit FILE.antt --manifest receipt.json` with whole-function or WP-only verification. Replay looks beside the manifest, then in the current directory. A positional artifact or explicit `--source` overrides discovery. Supply the source path to require the source check. Fresh kernel acceptance and a matching count are mandatory. Treat receipt metadata as coming from the trusted issuer.
 
 ### Symbolic keys
 
@@ -517,24 +523,24 @@ translations with Z3 off and check the failing AnTT goal.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 133 distinct functions across 47 modules.
-The 62 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 139 distinct functions across 49 modules.
+The 68 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
 `enums_fsm.py`, `temporal.py`, `money_decimal.py`, `protocol_models.py`,
 `dataclasses_stdlib.py`, `strings_ownership.py`, `builtins_aggregates.py`,
-`exceptions_context.py`, `unions_nested.py` and `sets_dicts_graphs.py` go directly
+`exceptions_context.py`, `unions_nested.py`, `sets_dicts_graphs.py`, `record_lists.py` and `binary_receipts.py` go directly
 through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 575
+file path to keep the replayed artifact. The current bundle contains 632
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 309,852 bytes as the replayed file. Its SHA-256
-was `5260e6f7492d8b9ecb2c1462a28c6f33277ddab734897f96028d090b99efc42a`.
+11 and 73 produced the same 331,463 bytes as the replayed file. Its SHA-256
+was `7fa7fe90f49af81ac4b3fe6635400ca3a510a1703f3feb34dafc85a2fd7e859d`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 
@@ -544,7 +550,8 @@ induction proof, and exercise both valid and failing Python calls.
 
 `wp_checked` concerns the emitted IR. The mapping from Python syntax to
 addresses, operations, contracts and guards remains trusted. Independent
-checks cover 17 source-expression equalities and six stack step translations.
+checks cover 43 source-expression equalities and six stack step translations.
+The [typed AST reader](../src/pyrattle_verify/source_models.py) reconstructs parameter and field order, constants, units, operators and return values from the original AST. The new declarations use `refl` against `run` without preconditions. Separate WP checks establish safety. This comparison covers the selected return expressions only.
 Dictionary iteration, implicit exception propagation and undeclared external calls are outside these rules.
 
 [Heap loop tests](../tests/test_heap_loop_wp.py) clear the symbolic path

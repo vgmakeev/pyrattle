@@ -141,7 +141,7 @@ def test_example_inventory():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())
     readme = (ROOT / "examples/README.md").read_text()
     rows = re.findall(r"^\| \[.*?\]\((\w+\.py)\) \| (.*?) \|", readme, re.MULTILINE)
-    assert len(rows) == 47
+    assert len(rows) == 49
     assert {f"examples/{name}" for name, _ in rows} == set(
         config["tool"]["pyrattle"]["include"]
     )
@@ -151,7 +151,7 @@ def test_example_inventory():
         functions = [n.name for n in tree.body if isinstance(n, ast.FunctionDef)]
         assert re.findall(r"`(\w+)`", listed) == functions, name
         total += len(functions)
-    assert total == 133
+    assert total == 139
 
 
 @pytest.mark.parametrize("doc", ["README.md", "examples/README.md"])

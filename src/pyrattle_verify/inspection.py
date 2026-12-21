@@ -106,7 +106,9 @@ def show_environment(report: dict[str, Any]) -> None:
         print(f"  Cache {policy}  {cache['path']} ({state})")
 
 
-def artifact(path: Path) -> dict[str, Any]:
+def artifact(
+    path: Path | None, manifest: Path | None = None, source: Path | None = None
+) -> dict[str, Any]:
     report: dict[str, Any] = {
         "status": "unknown",
         "sha256": None,
@@ -118,9 +120,27 @@ def artifact(path: Path) -> dict[str, Any]:
         "cached": False,
     }
     try:
+        receipt = None
+        if manifest is not None:
+            from .receipts import locate, read
+
+            receipt, checked = read(manifest, source)
+            report["source_checked"] = checked
+            path = path or locate(manifest, receipt["artifact"])
+        if path is None:
+            raise ValueError("Missing certificate")
         data = path.read_bytes()
         report["sha256"] = hashlib.sha256(data).hexdigest()
-        report.update(replay(data.decode("utf-8")))
-    except (OSError, UnicodeError) as exc:
+        if receipt and report["sha256"] != receipt["artifact_sha256"]:
+            raise ValueError("Artifact SHA-256 mismatch")
+        result = replay(data.decode("utf-8"))
+        if (
+            receipt
+            and result["status"] == "proven"
+            and result["declarations"] != receipt["declarations"]
+        ):
+            raise ValueError("Declaration count mismatch")
+        report.update(result)
+    except (OSError, ValueError, SyntaxError, RecursionError) as exc:
         report["reason"] = str(exc)
     return report

@@ -51,7 +51,7 @@ class ReportCache:
         self.tools = fingerprint()
 
     def entry(self, source, siblings, flags):
-        # Path.read_text normalizes line endings. Preserve comments, positions
+        # Preserve line endings, comments, positions
         # and whitespace because diagnostics and suppression checks depend on them.
         deps = [(d.module, d.names, d.source) for d in siblings]
         blob = json.dumps([self.tools, source, deps, flags], sort_keys=True).encode()

@@ -1,6 +1,6 @@
 [project]
 name = "pyrattle-verify"
-version = "0.1.6"
+version = "0.1.7"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
@@ -66,6 +66,8 @@ strict = true
 wp_only = false
 include = [
     "examples/record_lists.py",
+    "examples/optional_dependency.py",
+    "examples/transaction_model.py",
     "examples/binary_receipts.py",
     "examples/arithmetic_divmod.py",
     "examples/exceptions_context.py",

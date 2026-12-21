@@ -4,6 +4,7 @@ import ast
 from dataclasses import dataclass
 from pathlib import Path
 
+from .optional_imports import parse
 from .schemas import reject
 
 
@@ -18,6 +19,8 @@ def dependencies(path: Path, source: str) -> tuple[Dependency, ...]:
     if "import" not in source:
         return ()
     result = []
+    # Only unconditional imports can be siblings. The guard parser rejects
+    # relative imports in either arm before any verified exports are linked.
     for stmt in ast.parse(source).body:
         if not isinstance(stmt, ast.ImportFrom) or not stmt.level:
             continue
@@ -75,7 +78,7 @@ def link(tree: ast.Module, deps: tuple[Dependency, ...], *, check_tools=True):
     }
     extra = []
     for d in deps:
-        other = ast.parse(d.source)
+        other = parse(d.source)
         if check_tools and (lint(d.source, other) or check_types(d.source, other)):
             raise ValueError(f"failed Ruff or ty in sibling {d.module}")
         ir = {f.name: f for f in lower(other)}

@@ -1,6 +1,6 @@
 # PyRattle examples
 
-These 49 modules contain all 139 functions in the [acceptance suite](../pyproject.toml). Start with [setup](../README.md#try-it), then run these commands from the repository root. Replace the module path with any entry below.
+In 0.1.7 these 51 modules contain all 141 functions in the [acceptance suite](../pyproject.toml). Start with [setup](../README.md#try-it), then run these commands from the repository root. Replace the module path with any entry below.
 
 ```sh
 uv run --no-sync pyrattle doctor --strict
@@ -18,6 +18,7 @@ Choose a fresh filename for each emission. Use `uv run --no-sync pyrattle check 
 | [distance.py](distance.py) | `distance` | Handle both orderings of two integers. |
 | [balance.py](balance.py) | `withdraw`, `try_payment` | Guard a call and account for the withdrawn amount. |
 | [stock.py](stock.py) | `reserve`, `adjust` | Prevent negative stock after an adjustment. |
+| [optional_dependency.py](optional_dependency.py) | `consume_one` | Check contracts in CI and run with a standard-library fallback. |
 | [pricing.py](pricing.py) | `pair_price`, `confirmed_discount` | Explore a weak contract with the mutation auditor. |
 | [shipping.py](shipping.py) | `delivery_fee`, `delivery_days` | Follow conditional fee and delivery rules. |
 | [transfer.py](transfer.py) | `positive_part`, `transfer`, `credit` | Compose helpers with a transfer contract. |
@@ -83,6 +84,7 @@ Choose a fresh filename for each emission. Use `uv run --no-sync pyrattle check 
 | [binary_receipts.py](binary_receipts.py) | `has_header`, `checked_digest`, `handoff` | Check byte prefixes, exact digests and two protocol stages. |
 | [framework_boundaries.py](framework_boundaries.py) | `settle_and_notify`, `available_after`, `charge`, `pay_order` | Order effects and handle an optional adapter result. |
 | [protocol_models.py](protocol_models.py) | `confirm`, `reschedule`, `compute_payable`, `submit_discounted` | Call a decimal helper inside a typed protocol client. |
+| [transaction_model.py](transaction_model.py) | `post_entry` | Audit a transaction against its phase and balance change. |
 | [exceptions_context.py](exceptions_context.py) | `explicit_cleanup`, `managed_cleanup`, `commit_on_return` | Compare explicit cleanup with context exit on return or exception. |
 
 ## Unions & Nested Records

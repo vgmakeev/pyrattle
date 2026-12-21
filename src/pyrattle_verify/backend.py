@@ -12,6 +12,7 @@ from .certificates import attach
 from .effects import describe
 from .frontend import Function, Goal, comparison, constant, translate
 from .native import engine
+from .optional_imports import normalize
 from .shield import diagnose, lint
 from .source_expression import TranslationError
 from .typecheck import check_types
@@ -369,8 +370,10 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
                 break
         return {**report, "stage": "ir"}
     if solver is None and "failed_goal" in report:
-        fn, goal = goals[report.pop("failed_goal")]
+        fn, goal = goals[report["failed_goal"]]
         if (issue := violation(fn, goal, None)) is not None:
+            if issue["status"] == "unknown":
+                issue["failed_goal"] = report["failed_goal"]
             return issue
         report.update(function=fn.node.name, line=goal.line, obligation=goal.kind)
     return report
@@ -387,9 +390,16 @@ def check_source(
     assemble=None,
     siblings=(),
 ):
-    tree = ast.parse(source)
+    raw = ast.parse(source)
+    try:
+        tree = normalize(raw)
+    except (ValueError, SyntaxError):
+        # Retain e.g. E722 and S110 on rejected top-level handlers.
+        if safety := lint(source, raw):
+            return diagnose(safety, raw), []
+        raise
     issue = check_types(source, tree, siblings=siblings)
-    safety = lint(source, tree)
+    safety = lint(source, raw)
     if issue is not None:
         if safety and safety.get("diagnostics"):
             issue.setdefault("diagnostics", []).extend(safety["diagnostics"])

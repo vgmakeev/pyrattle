@@ -32,9 +32,40 @@ claim about generated machine code.
 
 ## Return comparisons and portable receipts
 
-The suite independently encodes 43 return expressions from Python syntax, up from 17. AnTT checks definitional equality for these results, including typed field projections, integer division and binary predicates. Source selection, the interpretation of contracts and the correspondence of the two encodings to CPython remain trusted. The row model assumes exact schema instances in an ordinary list and no concurrent writes. The bytes projection models equality and literal headers only.
+The suite independently encodes 44 return expressions from Python syntax, up from 17. AnTT checks definitional equality for these results, including typed field projections, integer division and binary predicates. Source selection, the interpretation of contracts and the correspondence of the two encodings to CPython remain trusted. The row model assumes exact schema instances in an ordinary list and no concurrent writes. The bytes projection models equality and literal headers only.
 
 A [proof receipt](ir-rules.md#proof-receipts) is an unsigned build record. Keep its provenance separate from the artifact. Replay hashes the same bytes it checks and validates the declaration count. It does not regenerate IR, rerun the frontend or authenticate the coverage claims. Check `source_checked` and supply `--source` to require the exact source and direct sibling set. Without source, a successful replay covers the certificate alone.
+
+## Optional runtime dependency
+
+A library can [verify a module in CI](../examples/optional_dependency.py) without installing PyRattle in the deployed process. Keep the guard in the import section.
+
+```python
+try:
+    from pyrattle_verify import ensures, requires, verified
+except ImportError:
+
+    def verified[T](fn: T) -> T:
+        return fn
+
+    def requires(predicate: object):
+        return lambda fn: fn
+
+    ensures = requires
+
+
+@verified
+@requires(lambda count: count > 0)
+@ensures(lambda count, result: result == count - 1)
+def consume_one(count: int) -> int:
+    return count - 1
+```
+
+The [guard parser](../src/pyrattle_verify/optional_imports.py) permits only named, unaliased imports from `pyrattle_verify` and one handler for `ImportError`, `ModuleNotFoundError` or their pair. No exception binding, `else` or `finally` is allowed. The handler can define only imported names. It accepts identity decorators, decorator factories (`requires`, `ensures`, `context`), inert loop markers (`invariant`, `decreases`), an empty `Ghost` marker and compatible aliases. Define every name the module uses. Put no initialization or other imports in the handler.
+
+PyRattle checks the import branch. Internal ty sees that branch with original line numbers, Ruff scans the original file, and receipts and cache keys cover the entire source including the fallback. Check the original file with standalone ty as well. The kernel does not verify the fallback.
+
+**If the import fails, no runtime predicates, type guards, adapter checks or import-time proofs run.** Import errors inside a broken installation can also activate the fallback. Verify the shipped revision in CI and independently enforce the theorem's input, alias and adapter assumptions. Ordinary Python still evaluates decorator arguments and arguments to no-op markers. With the package installed, `PYRATTLE_VERIFY_ON_IMPORT=0` skips import verification but retains call-time checks.
 
 ## Runtime boundary
 

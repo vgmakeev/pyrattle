@@ -523,24 +523,25 @@ translations with Z3 off and check the failing AnTT goal.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 139 distinct functions across 49 modules.
-The 68 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 141 distinct functions across 51 modules.
+The 69 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
 `enums_fsm.py`, `temporal.py`, `money_decimal.py`, `protocol_models.py`,
 `dataclasses_stdlib.py`, `strings_ownership.py`, `builtins_aggregates.py`,
-`exceptions_context.py`, `unions_nested.py`, `sets_dicts_graphs.py`, `record_lists.py` and `binary_receipts.py` go directly
-through WP. The other 71 retain their 703 symbolic path obligations.
+`exceptions_context.py`, `unions_nested.py`, `sets_dicts_graphs.py`, `record_lists.py`,
+`binary_receipts.py` and `transaction_model.py` go directly
+through WP. The other 72 retain their 704 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 632
+file path to keep the replayed artifact. The current bundle contains 637
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 331,463 bytes as the replayed file. Its SHA-256
-was `7fa7fe90f49af81ac4b3fe6635400ca3a510a1703f3feb34dafc85a2fd7e859d`.
+11 and 73 produced the same 334,744 bytes as the replayed file. Its SHA-256
+was `d996faffa1232c3b0f531395b0d0b931d3fc15134d7e1d526586bb099a49ca27`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 
@@ -550,7 +551,9 @@ induction proof, and exercise both valid and failing Python calls.
 
 `wp_checked` concerns the emitted IR. The mapping from Python syntax to
 addresses, operations, contracts and guards remains trusted. Independent
-checks cover 43 source-expression equalities and six stack step translations.
+checks cover 44 source-expression equalities and six stack step translations.
+The [optional import parser](../src/pyrattle_verify/optional_imports.py) validates the fallback and retains the original import nodes before schema discovery, linking and source comparison. Only module functions enter the proof inventory. The receipt and report cache still bind the original bytes.
+
 The [typed AST reader](../src/pyrattle_verify/source_models.py) reconstructs parameter and field order, constants, units, operators and return values from the original AST. The new declarations use `refl` against `run` without preconditions. Separate WP checks establish safety. This comparison covers the selected return expressions only.
 Dictionary iteration, implicit exception propagation and undeclared external calls are outside these rules.
 

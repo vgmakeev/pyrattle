@@ -62,7 +62,9 @@ The projected fragment supports direct functions and frozen records. Use named i
 
 ## Composing verified helpers
 
-The 0.1.6 example suite checks 139 functions in 49 modules. The standalone WP bundle has 632 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
+[Optional imports](threat-model.md#optional-runtime-dependency) support CI verification without a runtime dependency. A missing package disables the runtime guards. [Mutation audits](contract-audit.md) handle typed return values, variant-specific witnesses and nested effect calls. Check incomplete reasons even when a finding takes precedence.
+
+The 0.1.7 example suite checks 141 functions in 51 modules. The standalone WP bundle has 637 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
 
 - [Transition contracts](../examples/enums_fsm.py) combine comparisons with `and`, `or` and finite tuple membership. The same integer encoding works over projected scalar fields, fixed-scale decimals, UTC instants, dates and durations. Use equality for tags and text.
 - [Protocol clients](../examples/protocol_models.py) can call typed helpers before invoking a method. Direct calls use the established postcondition and result bounds. Narrow input domains must be justified at each call.
@@ -73,7 +75,7 @@ The 0.1.6 example suite checks 139 functions in 49 modules. The standalone WP bu
 - [Typed cleanup](../examples/exceptions_context.py) verifies explicit local exceptions and contracted synchronous context managers. A counter distinguishes commit from rollback even though both leave the transaction closed.
 - [Record sums](../examples/unions_nested.py) support a pair of integer-field dataclasses or Pydantic records, tag tests and class patterns. Nested records carry child invariants. [Record lists](../examples/record_lists.py) support a single list of flat integer records, per-row conjunctions, sums of products, and one constructor append or indexed replacement followed by an integer return. Bounds, model guards, aggregate changes and final invariants are proof obligations.
 - [Binary values](../examples/binary_receipts.py) support literals, length, equality, inequality and single literal prefixes. The runtime accepts exact `bytes`, including in records and protocols.
-- [Proof receipts](ir-rules.md#proof-receipts) support default and WP-only single-file emissions. The suite includes 43 independent return comparisons.
+- [Proof receipts](ir-rules.md#proof-receipts) support default and WP-only single-file emissions. The suite includes 44 independent return comparisons.
 - [Keyed collections](../examples/sets_dicts_graphs.py) model `int` and `str` keys, exact sets and integer-valued dictionaries. A set removal or dictionary subscript needs membership evidence. Subset postconditions express preservation across insertion.
 - [Fragment limits](python-semantics.md#direct-wp-fragments-in-013) describe the accepted shapes. Each uses direct WP and the shared AnTT kernel. An example for one fragment does not establish that all combinations are supported.
 

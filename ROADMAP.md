@@ -20,16 +20,20 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 | Check | Acceptance criterion |
 |---|---|
-| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 49 modules, 139 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
+| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 51 modules, 141 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
 | Direct weakest preconditions (WP) | The same functions pass without path obligations or Z3. Replay the standalone bundle with one shared soundness theorem, no holes and no added axioms. |
-| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 68 use direct WP. |
+| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 704 path obligations for 72 of the functions. The other 69 use direct WP. |
 | [Rattle parity](docs/parity.md) | Reproduce the pinned 21-scenario matrix. Keep reference-machine observations, Python proofs and upstream proof verdicts separate. |
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
 
+## 0.1.7 optional imports and contract audits
+
+[Guarded imports](docs/threat-model.md#optional-runtime-dependency) let a checked module run without the package. That deployment relies on external enforcement of the proof assumptions. [Transaction audits](examples/transaction_model.py) exercise nested call removal. The auditor reports verified survivors separately from concrete differences, with explicit reasons for partial coverage. The suite includes 44 source-expression equalities.
+
 ## 0.1.6 receipts and data models
 
-[Receipts](docs/ir-rules.md#proof-receipts) bind proof bytes to source snapshots. [Binary values](examples/binary_receipts.py) preserve length and leading or trailing zero bytes. [Record lists](examples/record_lists.py) retain field correlations through a fold, append or indexed replacement. The independent return comparison now covers 43 functions, including typed record constructors and division.
+[Receipts](docs/ir-rules.md#proof-receipts) bind proof bytes to source snapshots. [Binary values](examples/binary_receipts.py) preserve length and leading or trailing zero bytes. [Record lists](examples/record_lists.py) retain field correlations through a fold, append or indexed replacement. The independent return comparison covered 43 functions, including typed record constructors and division.
 
 ## 0.1.5 tools
 

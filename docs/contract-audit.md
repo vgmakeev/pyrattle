@@ -20,19 +20,25 @@ produces a `survived` diagnostic even without a comparable return value.
 
 The proof control replays the complete artifact in a fresh AnTT project. It substitutes an integer for the final proof and separately appends a theorem claiming x < x. Each rejection must identify the altered goal. The auditor uses the same kernel for replay, so correlated defects can still escape. A timeout or missing diagnostic makes this control inconclusive.
 
-The auditor then changes one part of one function body at a time and rechecks the whole module. It can modify comparisons, arithmetic, negation, integer literals, short-circuit operations, branch decisions, loop jumps, argument order, adjacent assignments, effect calls and return values. Preconditions, postconditions, assertions, loop invariants and measures stay intact. The default limit is 12 edits per function. Increase it with `--max-mutants`. A truncated run is marked in the report.
+The auditor then changes one part of one function body at a time and rechecks the whole module. It can modify comparisons, arithmetic, negation, integer literals, short-circuit operations, branch decisions, loop jumps, argument order, adjacent assignments, effect calls and return values. Preconditions, postconditions, assertions, loop invariants and measures stay intact. The default limit is 32 edits per function. Increase it with `--max-mutants`. Each extra candidate can cost a whole-module verification. The higher cap covers multi-arm state machines that exceeded the previous 12 edits. The auditor stops at the configured limit for each function.
+
+Look at `incomplete_reasons` at function, module and directory level even if the overall status is `weak_spec`. Values include `truncated`, `no_mutants`, `inconclusive` and `proof_control`. A failed original check is marked `baseline`. An empty directory selection reports `no_modules`. An empty list means no known coverage gap in that run. It says nothing about changes outside this finite mutation set.
 
 | Mutation outcome | Evidence |
 |---|---|
 | `detected` | The changed module produced a concrete contract failure. Inspect the failing function and obligation, which can belong to a caller. |
-| `wp_rejected` | AnTT rejected a named WP obligation. The row includes the function and failed goal. This is evidence of proof rejection, without a claim of a concrete execution. |
-| `survived` | A verified `drop-call` or `swap-calls` changed the call sequence. Review the missing effect or ordering constraint. No return-value witness is needed. |
+| `wp_rejected` | AnTT rejected a certificate obligation. Inspect the function, obligation and goal index when available. This is evidence of proof rejection, without a claim of a concrete execution. |
+| `survived` | An effect edit or symbolic mutation still verified. It may be equivalent. Review the intended outcome, call order and final state. No distinguishing input is claimed. |
 | `weak_spec` | Both modules passed strict verification. The same admissible input produces different modeled return values. Both behaviors satisfy the written contracts. Decide which behavior the specification should require. |
 | `inconclusive` | Timeout, unsupported mutation, unknown verdict without an identified WP rejection, or unresolved return equivalence. |
 
 The search checks up to 64 pairs of different symbolic return expressions per mutation. It conjoins both path conditions and both input domains, asks for unequal results, then replays the candidate against the expression trees. It excludes paths with abstract call results or loop-head symbols. Z3 is optional. Without it the search uses small integers and neighbors of constants. The auditor handles call deletion and reordering separately. For example, require a closed transaction on exit and a notification counter increment to expose a missing commit or notification. A surviving swap can also indicate two intentionally commuting operations. Review the intended protocol before tightening the contract. Inputs listed in `inputs_not_in_postconditions` are syntactically absent from explicit postconditions. They may be irrelevant by design or constrained elsewhere.
 
-For a typed enumeration the auditor substitutes other declared members for return values. For a nested call such as `halve(cap(n))` it can bypass the outer helper and test `cap(n)`. Review `variant-return` and `bypass-wrapper` rows alongside the original postconditions. A passing edit without comparable concrete paths can still be inconclusive.
+For a typed enumeration the auditor substitutes other declared members for return values. For a nested call such as `halve(cap(n))` it can bypass the outer helper and test `cap(n)`. Review `variant-return` and `bypass-wrapper` rows alongside the original postconditions. The auditor also checks field and method arguments, switches `min` and `max`, and mutates literal byte prefixes. It avoids integer replacements for non-integer records and time values, commutative swaps and branch forcing that would discard type narrowing.
+
+For a scalar projection, the auditor can search each field of a constructed record or each input variant independently. A `projection` labels the differing field or variant. For a one-hop local helper with a pure scalar return expression, the witness search can substitute that expression at a call. This search runs after verification and cannot change the proof verdict. `encoding: "projected integers"` uses the verifier’s tag indices, ordinals, offsets or minor units. No adapter runs during this search. Opaque effects, helpers or loops can leave only a symbolic survivor.
+
+Run `pyrattle audit examples/transaction_model.py --json`. Removing the credit inside the context violates the balance guarantee. Removing that guarantee first lets the edited program finish in the correct phase without applying the credit. This is a `survived` edit and produces exit 1.
 
 ## Reviewing stronger contracts
 
@@ -66,7 +72,7 @@ A proposal has status `proven` only after the complete original module with the 
 | Code | Meaning |
 |---|---|
 | 0 | `no_findings` means all generated changes were detected or rejected by WP with no truncation or unresolved edits. The finite mutation set gives no guarantee of specification completeness. |
-| 1 | A witnessed `weak_spec`, a surviving effect mutation, a failed baseline (`disproven` or `inconsistent`), or `unsound` if an invalid proof control was accepted. |
+| 1 | A witnessed `weak_spec`, a surviving symbolic or effect mutation, a failed baseline (`disproven` or `inconsistent`), or `unsound` if an invalid proof control was accepted. |
 | 2 | Incomplete audit, unknown result, unsupported source, no candidates or no discovered modules. |
 
 Directory results keep all module reports, unmarked files and exclusions. A confirmed finding takes priority over an incomplete result. Inspect all counts even when a weakness is already known. Both `--paths-only` and `--emit` are unavailable in audit mode.

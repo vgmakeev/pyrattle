@@ -67,10 +67,12 @@ For [direct recursion](../../../../examples/recursion.py) put `decreases(n)` fir
 
 ## Alternatives and helper contracts
 
-The [0.1.6 replay](../../../../docs/ir-rules.md#coverage-and-trust) covers 139 functions in 49 modules and 632 declarations.
+The [0.1.7 replay](../../../../docs/ir-rules.md#coverage-and-trust) covers 141 functions in 51 modules and 637 declarations.
 
 - For [finite states](../../../../examples/enums_fsm.py), use `status in (State.OPEN, State.CLOSED)` for an input domain. For transitions, write `(before == State.OPEN and result == State.CLOSED) or (before == State.CLOSED and result == State.CLOSED)` when both source states must close. Test a wrong pair as well as an invalid tag.
 - Combine pure comparisons inside `@requires`, `@ensures` or `invariant`. Keep each operand in the same projected domain. Use exact decimal literals, compatible scales and UTC timestamps. Give partial operations their own safety proof.
 - Prefer positional calls with a fresh local for each intermediate value. Simple nesting such as `halve(cap(n))` is supported. Declare a relation between inputs and output strong enough for the next call. Remove just that relation and confirm that the failure moves to the caller.
 - For a Boolean aggregate use `@ensures(lambda items, result: result == all(x >= 0 for x in items))` or its `any` counterpart. A wrapper may forward the same decision. A sum over nonnegative inputs needs a quantified precondition.
 - Run `uv run --no-sync pyrattle audit examples/enums_fsm.py --json --z3 off`. Check individual edits and the proof control. An inconclusive edit is not a proof of equivalence.
+
+For CI-only deployments, copy the [guarded import](../../../../examples/optional_dependency.py) before any definitions. Preserve named imports and inert fallbacks. Test the absent-package path separately. It performs no contract checks.

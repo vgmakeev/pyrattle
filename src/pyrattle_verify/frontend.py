@@ -638,6 +638,8 @@ class Lowerer:
                     if not isinstance(call, ir.Call):
                         reject(stmt, "expected a checked function call")
                     result.append(call)
+                case ast.Pass():
+                    continue
                 case ast.Assert(test=test, msg=None):
                     result.append(ir.Assert(comparisons(test), line))
                 case ast.If(test=test, body=yes, orelse=no):
@@ -1263,6 +1265,9 @@ def signature(
 def lower(
     tree: ast.Module, *, external: dict[str, ir.Definition] | None = None
 ) -> tuple[ir.Definition, ...]:
+    from .optional_imports import normalize
+
+    tree = normalize(tree)
     builtins = {*SCALARS, "any", "sum", "isinstance"}
     used = {
         c.func.id

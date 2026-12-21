@@ -210,8 +210,14 @@ def lower(fn, imported) -> ir.Definition:
                     k not in roots and info.parameters.get(k) != "str"
                 ):
                     yield ir.Assign(k, scalar(v), line)
+                case ast.Pass():
+                    continue
                 case ast.If(test=test, body=yes, orelse=no):
-                    parts = claims(test)
+                    parts = (
+                        (ir.Compare(int(test.value), ast.Eq, 1),)
+                        if isinstance(test, ast.Constant) and type(test.value) is bool
+                        else claims(test)
+                    )
                     if len(parts) != 1:
                         reject(stmt, "expected one map test")
                     yield ir.Branch(parts[0], tuple(block(yes)), tuple(block(no)))

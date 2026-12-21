@@ -10,6 +10,8 @@ from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .optional_imports import typed_source
+
 
 def _predicate_checks(tree: ast.Module):
     """Callable[..., bool] alone leaves lambda parameters unknown to a type checker."""
@@ -127,7 +129,7 @@ def check_types(source: str, tree: ast.Module, *, siblings=()):
                 }:
                     raise ValueError("invalid sibling module name")
                 (package / (dep.module + ".py")).write_text(
-                    dep.source, encoding="utf-8"
+                    typed_source(dep.source), encoding="utf-8"
                 )
             lines = [
                 "from linked import checked"
@@ -136,7 +138,7 @@ def check_types(source: str, tree: ast.Module, *, siblings=()):
                 for line in lines
             ]
         checked = package / "checked.py"
-        checked.write_text(source, encoding="utf-8")
+        checked.write_text(typed_source(source), encoding="utf-8")
         paths = [str(checked.relative_to(root))]
         if lines:
             (root / "predicates.py").write_text(

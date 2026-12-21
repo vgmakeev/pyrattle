@@ -90,7 +90,7 @@ Replay compares the exact bytes of the certificate, source and imported siblings
 With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
 
 ```sh
-uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.6-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.7-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
 ```
 
 For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
@@ -115,7 +115,9 @@ To try the example above, replace the example path with `checkout.py`. See [whee
 | At import | Outermost `@verified` triggers module verification and enforces the supported runtime boundary. Deploy the verification tools if you keep it. |
 | At call time | Plain `@requires` and `@ensures` check concrete values and raise `ContractError`. A CI-only setup can ship these predicates without the proof toolchain. Preserve any type, validation and alias assumptions at the application boundary. |
 
-For project checks, select the code you intend to verify. This repository lists its 49 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
+For deployment without the package, use the [optional import example](examples/optional_dependency.py) and verify the exact source in CI. Its fallback disables **all** runtime checks. Enforce inputs, state and alias assumptions at the application boundary. See the [allowed guard](docs/threat-model.md#optional-runtime-dependency).
+
+For project checks, select the code you intend to verify. This repository lists its 51 acceptance modules in [pyproject.toml](pyproject.toml). In your own project, use a selection such as
 
 ```toml
 [tool.pyrattle]
@@ -130,7 +132,7 @@ For local iteration, `pyrattle check --cache --wp-only --json` reuses successful
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
 
-## Supported Python, 0.1.0–0.1.6
+## Supported Python, 0.1.0–0.1.7
 
 The checker accepts a closed subset. The examples below show which operations compose in each fragment.
 
@@ -149,6 +151,7 @@ The checker accepts a closed subset. The examples below show which operations co
 | Binary values | Exact bytes, length bounds, equality, literal prefixes and protocol handoff | [Binary receipts](examples/binary_receipts.py) |
 | Record lists | Per-row predicates, weighted sums, checked append and indexed replacement over arbitrary lengths | [Line items](examples/record_lists.py) |
 | Keyed state | `set` membership, updates and subset contracts, integer-valued `dict` with symbolic integer or string keys, guarded lookup and defaults | [Graph edges](examples/sets_dicts_graphs.py) |
+| Transaction audits | Drop or reorder calls inside branches, typed handlers and context managers. Review `survived` edits and `incomplete_reasons` separately. | [Ledger](examples/transaction_model.py) |
 | Tooling | JSON reports, strict selection, optional Z3 witnesses, contract mutation audits, opt-in `.pyrattle_cache/` | [Audit outcomes](docs/contract-audit.md) |
 
 Set `PYRATTLE_VERIFY_ON_IMPORT=0` to skip the import-time proof after verifying the same sources in CI. The runtime boundary still checks values and contracts. Audit reports distinguish `detected` failures, `wp_rejected` proof failures, `survived` edits and `inconclusive` attempts.
@@ -210,13 +213,13 @@ Developers and agents write ordinary typed Python. Keep request handlers, databa
 | Linux x86-64 | An earlier wheel passed a smaller suite under QEMU. The [CI workflow](.github/workflows/ci.yml) targets a hosted x86-64 runner for the full suite. |
 | Linux arm64 | Native CI target. A passing run on that architecture is required before claiming validation. |
 
-The `pyrattle-verify` wheel is about **260 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
+The `pyrattle-verify` wheel is about **268 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
 
 The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#bootstrapping) specifies x86-64 Linux and Bazel and reports a four-to-six-hour compiler bootstrap on 12 cores with 32 GiB of RAM. PyRattle loads AnTT in process. It does not bootstrap the Rattle compiler.
 
 ## Reproduce the proofs
 
-The acceptance gate checks **139 of 139 functions in 49 modules** in both default and direct WP modes. It checks 43 return expressions independently against the original Python AST, replays each module, then builds a standalone WP artifact with **632 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
+The acceptance gate checks **141 of 141 functions in 51 modules** in both default and direct WP modes. It checks 44 return expressions independently against the original Python AST, replays each module, then builds a standalone WP artifact with **637 declarations**, one shared `Code` family and one `sound` theorem. The [kernel acceptance policy](src/pyrattle_verify/backend.py) requires fresh checks, zero holes and zero added axioms. Replay uses the same AnTT kernel implementation.
 
 ```sh
 out=$(mktemp -d)

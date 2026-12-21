@@ -24,6 +24,10 @@ pyrattle replay --manifest receipt.json --source my-check/checkout.py --json
 
 Require `source_checked` as well as `kernel_checked`. A digest mismatch means the input bytes, sibling set or certificate changed. Investigate the diff before generating a new receipt. See the [examples](../../examples/README.md) for byte predicates and row updates.
 
+## Optional deployment in 0.1.7
+
+Use the [import guard](../../docs/threat-model.md#optional-runtime-dependency) only when CI checks the exact source and the application enforces all boundary assumptions. In the fallback process no PyRattle checks run. Audit [the transaction example](../../examples/transaction_model.py) with `pyrattle audit examples/transaction_model.py --json`. Check `incomplete_reasons` even on a finding. The default cap is 32 edits per function.
+
 ## Verify the rule
 
 1. Identify the intended output, observable mutations and legal inputs. Preserve the failing example. Keep external calls behind [contracted protocols](references/frameworks.md).

@@ -104,7 +104,7 @@ def lint(source: str, tree: ast.Module):
 
 
 _HINTS = {
-    "survived": "Specify the required effect or call order with ghost fields and postconditions.",
+    "survived": "Check equivalence first. Constrain the intended return, effect or call order.",
     "contradictory_requires": "Find an input satisfying all preconditions and Field bounds together.",
     "disproven": "Replay the counterexample against the original contract and inspect the implementation.",
     "wp_obligation": "Check return bounds, postconditions and safe access on every branch.",
@@ -139,7 +139,9 @@ def audit_diagnostics(functions):
             }
             if status == "weak_spec":
                 finding["counterexample"] = {
-                    k: edit[k] for k in ("inputs", "original", "mutant")
+                    k: edit[k]
+                    for k in ("inputs", "original", "mutant", "projection", "encoding")
+                    if k in edit
                 }
             yield finding
         if fn["truncated"] or not fn["mutations"]:

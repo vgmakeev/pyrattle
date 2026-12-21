@@ -17,6 +17,7 @@ from weakref import WeakKeyDictionary
 
 from .linking import Dependency
 from .linking import dependencies as sibling_sources
+from .optional_imports import parse
 from .schemas import Column, Layout
 
 # Only the decorator nearest the Python function creates an activation.
@@ -24,6 +25,10 @@ from .schemas import Column, Layout
 _measures: ContextVar[tuple[tuple[CodeType, int | None], ...]] = ContextVar(
     "pyrattle_measures", default=()
 )
+
+
+class Ghost:
+    """Optional marker for contract-only state."""
 
 
 class ContractError(ValueError):
@@ -143,7 +148,7 @@ def _module_entries(
     siblings: tuple[Dependency, ...],
 ) -> dict[tuple[str, int], tuple[Layout, frozenset[str]]]:
     # Cache source facts only. Separate imports of the same text have distinct globals.
-    tree = ast.parse(source)
+    tree = parse(source)
     definitions = {
         n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))
     }
@@ -228,7 +233,7 @@ def _shield_module(
     """Parse verified layouts without invoking AnTT/ty/Ruff (for CI-verified runtimes)."""
     from .standalone import prepare
 
-    tree = ast.parse(source)
+    tree = parse(source)
     external: dict[str, Any] = {}
     if siblings:
         from .linking import link
@@ -339,7 +344,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             linked = lookup(key)
             if inspect.isclass(linked) and any(
                 isinstance(stmt, ast.ClassDef) and stmt.name == key
-                for stmt in ast.parse(dep.source).body
+                for stmt in parse(dep.source).body
             ):
                 if (
                     linked.__name__ != key

@@ -263,6 +263,17 @@ def project(
         for report in reports:
             counts.update(report.get("counts", {}))
         result["counts"] = dict(counts)
+        result["incomplete_reasons"] = (
+            sorted(
+                {
+                    reason
+                    for report in reports
+                    for reason in report.get("incomplete_reasons", ["baseline"])
+                }
+            )
+            if reports
+            else ["no_modules"]
+        )
         result["truncated"] = any(
             f["truncated"] for report in reports for f in report.get("functions", [])
         )
@@ -405,7 +416,7 @@ def _check_options(parser):
         help="Use Z3 if installed (auto), require it (on), or skip it (off)",
     )
     parser.add_argument(
-        "--max-mutants", type=int, help="Audit limit per function (default 12)"
+        "--max-mutants", type=int, help="Audit limit per function (default 32)"
     )
 
 
@@ -484,7 +495,7 @@ def main(argv=None):
             parser.error(
                 "audit requires strict checks and does not support --wp-only, --paths-only or --emit"
             )
-        audit_limit = 12 if args.max_mutants is None else args.max_mutants
+        audit_limit = 32 if args.max_mutants is None else args.max_mutants
         if audit_limit < 1:
             parser.error("--max-mutants must be positive")
     elif args.max_mutants is not None:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish the canonical skills as regular files that GitHub and agents can open."""
 
+import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +15,22 @@ def mirrors():
 
 
 if __name__ == "__main__":
-    for dest, content in mirrors():
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(content, encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="Check the mirror without writing"
+    )
+    mirror = dict(mirrors())
+    if parser.parse_args().check:
+        stale = set((ROOT / ".agents/skills").rglob("*.md")) - mirror.keys()
+        for dest, content in mirror.items():
+            if not dest.is_file() or dest.read_bytes() != content.encode():
+                stale.add(dest)
+        if stale:
+            raise SystemExit(
+                "Outdated mirrors: "
+                + ", ".join(str(p.relative_to(ROOT)) for p in sorted(stale))
+            )
+    else:
+        for dest, content in mirror.items():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content, encoding="utf-8")

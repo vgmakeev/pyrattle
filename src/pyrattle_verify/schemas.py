@@ -9,11 +9,13 @@ from dataclasses import dataclass, field
 from typing import Any, NoReturn, override
 
 from .models import Boundary
+from .optional_imports import ROLES
 
 _ALLOWED = {
+    "collections.abc": {"Callable"},
     "contextlib": {"AbstractContextManager"},
     "dataclasses": {"dataclass"},
-    "typing": {"Protocol", "Self", "Literal", "Annotated", "Optional"},
+    "typing": {"Callable", "Protocol", "Self", "Literal", "Annotated", "Optional"},
     "pydantic": {
         "BaseModel",
         "Field",
@@ -21,14 +23,7 @@ _ALLOWED = {
         "model_validator",
         "validate_call",
     },
-    "pyrattle_verify": {
-        "verified",
-        "context",
-        "requires",
-        "ensures",
-        "invariant",
-        "decreases",
-    },
+    "pyrattle_verify": set(ROLES),
 }
 _BUILTINS = {
     "min",

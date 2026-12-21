@@ -729,6 +729,7 @@ class Lower:
                     value=(
                         ast.Compare()
                         | ast.BoolOp()
+                        | ast.Constant(value=bool())
                         | ast.Call(func=ast.Attribute(attr="startswith"))
                     ) as test
                 ):

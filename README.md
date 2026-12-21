@@ -13,7 +13,9 @@
 
 **Rattle-style formal verification for Python, powered by [AnTT](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt), the proof checker behind Anthropic’s [Rattle](https://github.com/anthropics/rattle).**
 
-Check Python contracts before deployment. PyRattle combines Pydantic, ty and Ruff with machine-checked proofs and JSON diagnostics for developers and AI agents. Use `uv` or `uvx` on **macOS (Apple Silicon) and Linux**. No Bazel or Linux VM is required on macOS.
+PyRattle is **not a replacement for unit tests**. Unit tests check a handful of examples and real I/O; PyRattle proves that your rules hold across **all valid inputs** for the critical core of a Python codebase — money (`Decimal`), state transitions, transactions, quotas, and access checks — while keeping the rest of your app in ordinary Python and its ecosystem.
+
+It works with standard typed Python (`dataclass`, `Enum`, `Decimal`, `datetime`, `Protocol`) or optional Pydantic, pairs strict `ty` and `Ruff` with machine-checked AnTT proofs and mutation audits (`pyrattle audit`), ships with **zero mandatory runtime dependencies**, and runs natively on **macOS (Apple Silicon) and Linux** (no Bazel or Linux VM required on macOS).
 
 ## Can a webhook fire before commit?
 
@@ -173,6 +175,8 @@ The [typed protocol example](examples/protocol_models.py) passes an order, a dec
 The [type models](docs/capabilities.md#standard-python-type-models) project these values into integers. The trusted Python frontend checks units and emits domain obligations. AnTT checks the resulting IR. Use `@verified` to enforce the same input domain at runtime.
 
 ## Rattle and PyRattle
+
+In short: PyRattle embeds the **full AnTT proof kernel** in Python and covers the core constructs needed for critical business logic (loops, recursion, `Decimal`, `Enum`, `datetime`, `dataclass`/Pydantic, `Protocol`, `with`/`try/except`, collections, strings, bytes, and reproducible proof receipts). It is **not** a port of Rust’s borrow checker, low-level memory guarantees, or `async`/concurrency, and it still trusts CPython and the Python-to-IR translation.
 
 ### 1. Shared proof concepts
 

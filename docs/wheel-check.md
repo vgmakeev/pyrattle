@@ -53,3 +53,22 @@ The [release profile](../native/Cargo.toml) keeps integer overflow checks enable
 The [current acceptance set](ir-rules.md#coverage-and-trust) has 51 modules. For extended replay set `PYRATTLE_CHECK_EXAMPLES` and use both scripts from the same revision. Build outputs and constraints are local artifacts. Generate a fresh set for each target.
 
 An earlier Linux x86-64 smoke test exercised an 11-module suite on Debian under QEMU. This historical run provides no native x86-64 result or Linux coverage for the expanded suite.
+
+## Automated releases and one-command `uvx`
+
+The [release workflow](../.github/workflows/release.yml) runs on version tags (`v*`) or manual dispatch. It builds:
+
+- `pyrattle-verify` (`py3-none-any` wheel and source archive), verified by `scripts/check-runtime.sh`,
+- `pyrattle-antt` (`cp312-abi3` native wheels) on `macos-15` (arm64) and Linux `manylinux_2_28` (`x86_64` and `aarch64`), each smoke-tested with `PYRATTLE_CHECK_EXAMPLES=examples scripts/check-wheel.sh`,
+- a cross-platform `wp-all.antt` bundle checked byte-for-byte (`cmp`) across all three targets, plus `SHA256SUMS.txt`.
+
+Once a release tag is published on GitHub, run PyRattle without Rust or a checkout using `uvx`:
+
+```sh
+uvx --python 3.14 \
+  --find-links https://github.com/vgmakeev/pyrattle/releases/expanded_assets/v0.1.7 \
+  --from 'pyrattle-verify[verify]' --with pyrattle-antt \
+  pyrattle demo --out my-check
+```
+
+To enable PyPI Trusted Publishing in the same workflow, configure the `pypi` GitHub environment on `pyrattle-verify` and `pyrattle-antt` and set repository variable `PYRATTLE_PUBLISH_PYPI=true`.

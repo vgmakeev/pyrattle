@@ -1,0 +1,181 @@
+name: Release Wheels
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish_pypi:
+        description: "Publish built distributions to PyPI via Trusted Publishing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  UV_PYTHON: "3.14"
+
+jobs:
+  build-verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.9.18"
+      - run: uv sync --locked
+      - name: Verify tag matches pyproject.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os, tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          if tag != version:
+              raise SystemExit(f"Tag {tag!r} does not match pyproject.toml version {version!r}")
+          PY
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ty check
+      - run: uv build --out-dir dist-verifier
+      - run: ./scripts/check-runtime.sh dist-verifier/pyrattle_verify-*.whl
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verifier-dist
+          path: dist-verifier/*
+          if-no-files-found: error
+
+  build-antt:
+    needs: build-verifier
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            label: macos-arm64
+            compatibility: ""
+          - os: ubuntu-latest
+            label: linux-x86_64
+            compatibility: manylinux_2_28
+          - os: ubuntu-24.04-arm
+            label: linux-arm64
+            compatibility: manylinux_2_28
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.9.18"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verifier-dist
+          path: dist-verifier
+      - run: uv sync --locked
+      - name: Check release overflow checks and build native wheel
+        env:
+          PYRATTLE_COMPATIBILITY: ${{ matrix.compatibility }}
+        run: |
+          uv run --no-sync python - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          profile = tomllib.loads(Path("native/Cargo.toml").read_text())["profile"]["release"]
+          if profile.get("overflow-checks") is not True:
+              raise SystemExit("AnTT requires overflow checks")
+          PY
+          rustup toolchain install 1.97.1 --profile minimal
+          ./scripts/setup-reference.sh
+          pkg=native/python/pyrattle_antt
+          mkdir -p "$pkg/lib"
+          cp -RL reference/rattle/antt/lib/. "$pkg/lib/"
+          cp reference/rattle/antt/LICENSE "$pkg/ANTT_LICENSE"
+          cp reference/rattle/antt/NOTICE.md "$pkg/ANTT_NOTICE.md"
+          cp reference/rattle/rattle/LICENSE "$pkg/ANTT_RATTLE_LICENSE"
+          cp reference/rattle/rattle/NOTICE "$pkg/ANTT_RATTLE_NOTICE"
+          ./scripts/build-antt-wheel.sh dist-antt
+      - name: Smoke-test installed wheels and replay all 51 acceptance modules
+        run: |
+          PYRATTLE_CHECK_EXAMPLES="$PWD/examples" \
+            ./scripts/check-wheel.sh dist-verifier/pyrattle_verify-*.whl dist-antt/pyrattle_antt-*.whl
+      - name: Build reproducible standalone WP bundle for cross-platform comparison
+        run: |
+          mkdir -p .toolchain/python
+          uv pip install --target .toolchain/python --reinstall --no-deps dist-antt/pyrattle_antt-*.whl
+          PYRATTLE_WP_BUNDLE="$PWD/dist-bundle/wp-all-${{ matrix.label }}.antt" \
+            ./scripts/check-certificates.sh --no-cache
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: antt-dist-${{ matrix.label }}
+          path: |
+            dist-antt/*.whl
+            dist-bundle/wp-all-${{ matrix.label }}.antt
+          if-no-files-found: error
+
+  assemble-release:
+    needs: [build-verifier, build-antt]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: downloaded
+      - name: Verify cross-platform WP bundle determinism and compute checksums
+        run: |
+          mkdir -p release-assets pypi-dist
+          cp downloaded/verifier-dist/* release-assets/
+          cp downloaded/verifier-dist/* pypi-dist/
+          cp downloaded/antt-dist-*/*.whl release-assets/
+          cp downloaded/antt-dist-*/*.whl pypi-dist/
+          cmp downloaded/antt-dist-macos-arm64/wp-all-macos-arm64.antt \
+              downloaded/antt-dist-linux-x86_64/wp-all-linux-x86_64.antt
+          cmp downloaded/antt-dist-macos-arm64/wp-all-macos-arm64.antt \
+              downloaded/antt-dist-linux-arm64/wp-all-linux-arm64.antt
+          cp downloaded/antt-dist-macos-arm64/wp-all-macos-arm64.antt release-assets/wp-all.antt
+          cp scripts/check-wheel.sh release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pypi-dist
+          path: pypi-dist/*
+          if-no-files-found: error
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --title "PyRattle $GITHUB_REF_NAME" \
+            --generate-notes
+
+  publish-pypi:
+    needs: assemble-release
+    if: >-
+      (startsWith(github.ref, 'refs/tags/v') && vars.PYRATTLE_PUBLISH_PYPI == 'true')
+      || inputs.publish_pypi == true
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pypi-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.12.4
+        with:
+          packages-dir: dist

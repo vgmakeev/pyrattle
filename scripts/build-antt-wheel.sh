@@ -16,5 +16,12 @@ export PYO3_PYTHON=${PYO3_PYTHON:-"$PWD/.venv/bin/python"}
 # Map paths in Rust diagnostics, including sources in the user's Cargo registry.
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build --remap-path-prefix=$(cd "$stage" && pwd -P)=/src"
 cd "$stage"
-uvx --from 'maturin==1.16.0' maturin build --release --locked \
-    --manifest-path native/Cargo.toml -i "$PYO3_PYTHON" --out "$dest"
+if [ -n "${PYRATTLE_COMPATIBILITY:-}" ]; then
+    uvx --from 'maturin==1.16.0' --with 'ziglang==0.13.0.post1' \
+        maturin build --release --locked --zig \
+        --compatibility "$PYRATTLE_COMPATIBILITY" \
+        --manifest-path native/Cargo.toml -i "$PYO3_PYTHON" --out "$dest"
+else
+    uvx --from 'maturin==1.16.0' maturin build --release --locked \
+        --manifest-path native/Cargo.toml -i "$PYO3_PYTHON" --out "$dest"
+fi

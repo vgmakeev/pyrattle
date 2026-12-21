@@ -27,6 +27,10 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
 
+## 0.1.8 AnTT witnesses, differential WP fuzzing and wheel releases
+
+Failed WP obligations now decode abstract tactic counterexamples straight from AnTT `omega` and `grind` into Python parameter names and Layer 2 values (`Decimal`, `date`, `timedelta`, `Enum`, `Protocol` fields) even with `--z3 off`. [tests/test_differential_wp_fuzz.py](tests/test_differential_wp_fuzz.py) compares AnTT `normal_form` evaluation and WP verdicts against CPython across arithmetic, `Decimal`, collections and `try/except`. Release packaging adds multi-platform wheel builds and checksummed release artifacts.
+
 ## 0.1.7 optional imports and contract audits
 
 [Guarded imports](docs/threat-model.md#optional-runtime-dependency) let a checked module run without the package. That deployment relies on external enforcement of the proof assumptions. [Transaction audits](examples/transaction_model.py) exercise nested call removal. The auditor reports verified survivors separately from concrete differences, with explicit reasons for partial coverage. The suite includes 44 source-expression equalities.

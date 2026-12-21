@@ -103,7 +103,7 @@ Replay compares the exact bytes of the certificate, source and imported siblings
 With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
 
 ```sh
-uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.7-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.8-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
 ```
 
 For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
@@ -145,7 +145,7 @@ For local iteration, `pyrattle check --cache --wp-only --json` reuses successful
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
 
-## Supported Python, 0.1.0–0.1.7
+## Supported Python, 0.1.0–0.1.8
 
 The checker accepts a closed subset. The examples below show which operations compose in each fragment.
 

@@ -12,6 +12,7 @@ from .certificates import attach
 from .effects import describe
 from .frontend import Function, Goal, comparison, constant, translate
 from .native import engine
+from .omega_witness import extract_witness
 from .optional_imports import normalize
 from .shield import diagnose, lint
 from .source_expression import TranslationError
@@ -367,6 +368,12 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
                     function=owner.node.name,
                     line=owner.node.lineno,
                 )
+                if (
+                    witness := extract_witness(
+                        str(report.get("reason", "")), owner.names, owner.info.boundary
+                    )
+                ) is not None:
+                    report["antt_witness"] = witness
                 break
         return {**report, "stage": "ir"}
     if solver is None and "failed_goal" in report:

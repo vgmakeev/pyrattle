@@ -216,6 +216,8 @@ def diagnose(report, tree=None):
             }
         if "rejected_match" in d:
             row["counterexample"] = {"inputs": d["rejected_match"]}
+        if "antt_witness" in report and kind == "wp_obligation":
+            row["antt_witness"] = report["antt_witness"]
         rows.append(row)
     report["diagnostics"] = rows
     return report

@@ -11,11 +11,16 @@
   <a href=".agents/skills/pyrattle/SKILL.md">Agent skills</a>
 </p>
 
-**Rattle-style formal verification for Python, powered by [AnTT](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt), the proof checker behind Anthropic’s [Rattle](https://github.com/anthropics/rattle).**
+**Rattle-style formal verification for Python, powered by [AnTT](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt), the proof kernel behind Anthropic’s [Rattle](https://github.com/anthropics/rattle).**
 
-PyRattle is **not a replacement for unit tests**. Unit tests check a handful of examples and real I/O; PyRattle proves that your rules hold across **all valid inputs** for the critical core of a Python codebase — money (`Decimal`), state transitions, transactions, quotas, and access checks — while keeping the rest of your app in ordinary Python and its ecosystem.
+Unit tests check a handful of examples. Bounded checkers search tiny domains (such as `-3..3` or `len <= 3`). **PyRattle proves that your rules hold across all valid inputs** — arbitrary integers, fixed-scale `Decimal` amounts, calendar dates, arbitrary-length lists, loops, and protocol state transitions — for the critical 5% of a Python codebase where one bug costs money or corrupts state.
 
-It works with standard typed Python (`dataclass`, `Enum`, `Decimal`, `datetime`, `Protocol`) or optional Pydantic, pairs strict `ty` and `Ruff` with machine-checked AnTT proofs and mutation audits (`pyrattle audit`), ships with **zero mandatory runtime dependencies**, and runs natively on **macOS (Apple Silicon) and Linux** (no Bazel or Linux VM required on macOS).
+- **Anthropic’s AnTT proof kernel, zero holes, zero added axioms** — standalone `.antt` certificates and SHA-256 receipts replayed with `--z3 off`, with no JVM and zero mandatory runtime dependencies.
+- **Readable counterexample witnesses straight from AnTT (`omega` / `grind`)** — decoded back into Python parameter names, `Decimal`s, dates and failed obligations even with `--z3 off`.
+- **Anti-cheating contract audits (`pyrattle audit`)** — catches weak specifications (written by humans or coding agents) that still pass when a price changes or a side-effect like `notify()` is deleted.
+- **Differential fuzzing against CPython** — [tests/test_differential_wp_fuzz.py](tests/test_differential_wp_fuzz.py) compares AnTT’s own `normal_form` evaluation and WP verdicts directly against CPython across arithmetic, `Decimal`, collections and `try`/`except`.
+
+It works with standard typed Python (`dataclass`, `Enum`, `Decimal`, `datetime`, `Protocol`) or optional Pydantic, pairs strict `ty` and `Ruff` with machine-checked AnTT proofs, and runs natively on **macOS (Apple Silicon) and Linux** (no Bazel or Linux VM required on macOS).
 
 ## Can a webhook fire before commit?
 
@@ -53,7 +58,13 @@ def settle(db: Port, order: Order) -> Receipt:
     return Receipt(amount=order.amount)
 ```
 
-The CLI reads the module without importing it. For every valid order and initially open transaction, AnTT checks that the client meets both method preconditions, leaves the transaction closed and returns a positive receipt for exactly the order amount. **Delete `db.commit()`** and the proof fails at the notification boundary. The direct checker reports `unknown` with diagnostic `wp_obligation`.
+The CLI reads the module without importing it. For every valid order and initially open transaction, AnTT checks that the client meets both method preconditions, leaves the transaction closed and returns a positive receipt for exactly the order amount. **Delete `db.commit()`** and the proof fails at the notification boundary — even with `--z3 off`, AnTT reports `unknown` (`wp_obligation`) with the decoded failing obligation and abstract witness:
+
+```text
+checkout.py UNKNOWN
+  checkout.py:26:1 [wp_obligation] settle failed obligation `db.tx_open == 0` (AnTT grind)
+    antt witness (abstract): order.amount = 1
+```
 
 This is a conditional guarantee. The integer is *ghost state*, an observable projection supplied by the adapter. The proof assumes that it reflects the database and that each method honors its contract on normal return. **Zero holes and zero added axioms** describe the checked proof. The adapter contracts remain explicit hypotheses. See the [full settlement example](examples/framework_boundaries.py) and [trust boundary](docs/threat-model.md#protocol-adapters).
 

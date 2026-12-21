@@ -358,14 +358,31 @@ def display(path: Path, report: dict[str, Any]):
         for assumption in report.get("assumptions", ()):
             print(f"  trusted: {assumption}")
         return
+    has_witness = "antt_witness" in report
     for k, v in report.items():
         if k == "warnings":
             continue  # Included in diagnostics.
+        if has_witness and k in {"reason", "antt_witness"}:
+            continue  # Summarized concisely inside diagnostics below.
         if k == "diagnostics":
             for d in v:
-                print(
-                    f"  {path}:{d['line']}:{d['column']} [{d['rule']}] {d['message']}"
-                )
+                if witness := d.get("antt_witness"):
+                    fn = d.get("function") or "function"
+                    tactic = witness["tactic"]
+                    if obligation := witness.get("obligation"):
+                        summary = f"{fn} failed obligation `{obligation}` (AnTT {tactic})"
+                    else:
+                        summary = f"{fn} proof obligation refused by AnTT {tactic}"
+                    print(f"  {path}:{d['line']}:{d['column']} [{d['rule']}] {summary}")
+                    if values := witness.get("values"):
+                        formatted = ", ".join(
+                            f"{name} = {val}" for name, val in values.items()
+                        )
+                        print(f"    antt witness (abstract): {formatted}")
+                else:
+                    print(
+                        f"  {path}:{d['line']}:{d['column']} [{d['rule']}] {d['message']}"
+                    )
                 if "rejected_match" in d:
                     print(f"    rejected_match = {d['rejected_match']}")
         elif k not in {"status", "path"}:

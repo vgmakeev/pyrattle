@@ -79,6 +79,7 @@ class Universal:
 @dataclass(frozen=True)
 class Exists:
     query: Universal
+    counterexample: bool = False
 
 
 type Decision = bool | Compare | Negate | Junction | Exists
@@ -95,6 +96,7 @@ class Predicate:
     when: tuple[Compare, ...] = ()
     universals: tuple[Universal, ...] = ()
     exists: Universal | None = None
+    counterexample: bool = False
 
 
 @dataclass(frozen=True)

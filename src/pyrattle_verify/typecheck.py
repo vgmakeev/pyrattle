@@ -16,6 +16,10 @@ def _predicate_checks(tree: ast.Module):
     lines: list[str] = []
     spans: dict[int, tuple[int, int]] = {}
     for stmt in tree.body:
+        if isinstance(stmt, ast.ImportFrom) and stmt.level == 1:
+            lines.extend(
+                f"from linked.{stmt.module} import {a.name}" for a in stmt.names
+            )
         if isinstance(stmt, ast.ImportFrom) and stmt.module in {
             "decimal",
             "datetime",

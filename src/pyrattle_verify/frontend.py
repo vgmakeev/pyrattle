@@ -676,7 +676,15 @@ class Lowerer:
                         )
                     )
                 case ast.Return(value=ast.expr() as value):
-                    if self.info.boolean and not self.info.validations:
+                    if (
+                        self.info.boolean
+                        and not self.info.validations
+                        and not (
+                            isinstance(value, ast.Call)
+                            and isinstance(value.func, ast.Name)
+                            and value.func.id not in {"any", "all"}
+                        )
+                    ):
                         result.append(ir.ReturnBool(decision(value), line))
                     else:
                         returned = self.value(value)
@@ -976,7 +984,11 @@ def signature(
                         case ast.Compare(
                             left=ast.Name(id="result"),
                             ops=[ast.Eq()],
-                            comparators=[ast.Call(func=ast.Name(id="any")) as query],
+                            comparators=[
+                                ast.Call(
+                                    func=ast.Name(id="any" | "all" as operation)
+                                ) as query
+                            ],
                         ) if kind == "ensures" and info.boolean:
                             if "result" not in parameters(pred.args, pred) or any(
                                 isinstance(n, ast.Name) and n.id == "result"
@@ -989,7 +1001,10 @@ def signature(
                                     (),
                                     False,
                                     pred.lineno,
-                                    exists=quantifiers.universal(query, builtin="any"),
+                                    exists=quantifiers.universal(
+                                        query, builtin=operation
+                                    ),
+                                    counterexample=operation == "all",
                                 )
                             )
                             continue
@@ -1011,6 +1026,24 @@ def signature(
                 )
             case _:
                 reject(deco, "expected @requires or @ensures with a lambda")
+    if (
+        not info.boolean
+        and set(info.parameters.values()) <= {"int", *info.records.values()}
+        and any(
+            isinstance(part, ast.Compare)
+            and any(isinstance(op, (ast.In, ast.NotIn)) for op in part.ops)
+            and isinstance(part.comparators[0], ast.Tuple)
+            or isinstance(part, ast.BoolOp)
+            and isinstance(part.op, ast.Or)
+            and not isinstance(part.values[0], ast.UnaryOp)
+            for marker in ast.walk(node)
+            if isinstance(marker, ast.Call)
+            and isinstance(marker.func, ast.Name)
+            and marker.func.id in {"ensures", "requires", "invariant"}
+            for part in ast.walk(marker)
+        )
+    ):
+        info.model_wp = True
     if boundary:
         boundary.install(info, node.lineno, requires, ensures)
     refined = bool(info.annotated or info.output.bounds) and not info.validate_call
@@ -1067,7 +1100,10 @@ def signature(
                 for k in info.parameters.values()
             )
             or any(
-                p.when or p.skip_if or (p.guarded and not info.boolean) or p.universals
+                p.when
+                or p.skip_if
+                or (p.guarded and not info.boolean)
+                or (p.universals and (not info.ports or p in ensures))
                 for p in requires + ensures
             )
         ):
@@ -1142,7 +1178,7 @@ def signature(
             or any(p.universals for p in requires)
         ):
             reject(node, "division requires a direct integer function")
-        body = lower_division(statements)
+        body = lower_division(statements, lowerer)
     else:
         body = lowerer.block(statements)
     direct = (
@@ -1181,7 +1217,12 @@ def signature(
             )
         direct = True
     elif info.model_wp:
-        if direct or (lowerer.callees and not info.ports):
+        if direct and not (
+            info.ports
+            and rank is None
+            and not info.summation
+            and any(p.universals for p in requires)
+        ):
             reject(node, "unsupported calls in model constructor")
         direct = True
     elif direct:
@@ -1194,7 +1235,7 @@ def signature(
             or any(p.skip_if or p.guarded or p.when for p in requires + ensures)
         ):
             reject(node, "expected plain integer and list contracts")
-        if lowerer.callees - ({node.name} if rank is not None else set()):
+        if rank is not None and lowerer.callees - {node.name}:
             reject(node, "only direct self calls are supported in this WP fragment")
         if rank is not None and node.name not in lowerer.callees:
             reject(node, "function-level decreases requires a recursive call")
@@ -1257,7 +1298,9 @@ def lower(
     private = deepcopy(tree)
     managers = contexts(private)
     from . import functional, records, sums
+    from .models.calls import stage_calls
 
+    stage_calls(private, external)
     shapes, views = records.normalize(private)
     unions = sums.discover(private, shapes)
     maps = {
@@ -1267,7 +1310,7 @@ def lower(
     }
     projected = {}
     boundaries = projections.project(
-        private, skip=maps | unions.keys(), projected=projected
+        private, skip=maps | unions.keys(), projected=projected, external=external
     )
     imported, models, nodes = declarations(private, boundaries)
     attach(managers, models)
@@ -1324,18 +1367,22 @@ def lower(
         direct = [definitions[j] for j in edges[index] if definitions[j].direct_wp]
         direct.extend(external[k] for k in sorted(fn.callees & external.keys()))
         if direct:
-            if any(
-                not (d.info.refined or d.info.disjoint or d.info.composed)
-                or d.info.division
-                for d in direct
+            if (
+                fn.info.validate_call
+                or (fn.info.boolean and not any(p.exists for p in fn.ensures))
+                or fn.rank is not None
             ):
-                reject(
-                    nodes[fn.name],
-                    "calls to WP-only functions require a separate summary",
-                )
-            if fn.info.validate_call or fn.info.boolean or fn.rank is not None:
                 reject(nodes[fn.name], "expected a direct caller for refined contracts")
             fn.info.composed = True
+            if (
+                set(fn.info.parameters.values()) == {"int"}
+                and not fn.info.refined
+                and not fn.info.division
+                and not fn.info.boolean
+                and not fn.info.validations
+                and any(d.info.model_wp or d.info.division for d in direct)
+            ):
+                fn.info.model_wp = True
             fn = replace(fn, direct_wp=True)
             definitions[index] = fn
         removals[fn.name] = (

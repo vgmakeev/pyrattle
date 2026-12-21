@@ -34,7 +34,12 @@ def test_replay_all_models():
 @pytest.mark.parametrize(
     "source,before,after,function",
     [
-        (ENUM, "return OrderStatus.CONFIRMED", "return OrderStatus.PAID", "confirm"),
+        (
+            ENUM,
+            "-> OrderStatus:\n    return OrderStatus.CONFIRMED",
+            "-> OrderStatus:\n    return OrderStatus.PAID",
+            "confirm",
+        ),
         (
             ENUM,
             "@requires(lambda order, currency: order.currency == currency)\n",

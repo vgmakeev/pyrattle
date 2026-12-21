@@ -110,10 +110,10 @@ stack_loop.climb stack_loop.raise_top stack_loop.check_removals
 if lost := expected_steps - steps:
     raise SystemExit(f"Lost stack transition checks for {sorted(lost)}")
 print(f"{len(steps)} source-to-IR stack step checks replayed")
-if len(wp) != 130:
-    raise SystemExit(f"Expected 130 distinct WP proofs, got {len(wp)}")
+if len(wp) != 133:
+    raise SystemExit(f"Expected 133 distinct WP proofs, got {len(wp)}")
 print(f"{len(wp)} WP proofs replayed, matching IR coverage for every module")
-if len(reports) != 47 or functions != 130:
+if len(reports) != 47 or functions != 133:
     raise SystemExit("Unexpected fixture coverage")
 print(f"{functions} functions, {obligations} path obligations, {len(reports)} artifacts replayed")
 text, count = bundle(modules)

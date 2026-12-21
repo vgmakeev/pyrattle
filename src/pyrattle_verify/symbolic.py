@@ -276,7 +276,7 @@ def direct_inputs(fn: Function, base, symbols):
         return
     # Only length and uniform predicates can constrain an arbitrary-length
     # list on entry. A constant list suffices as a nonempty witness.
-    size = symbols[root + ".size"]
+    size = symbols[root if fn.info.model_wp else root + ".size"]
     fn.admission_cases = [
         [comparison(size, ast.Eq, constant(0))],
         [

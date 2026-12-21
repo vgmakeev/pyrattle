@@ -324,11 +324,11 @@ abbrev {route} : {{R : Type 0}} → (ℤ ⊎ ℤ) → {code} R → {code} R → 
                 elif fn.info.maps:
                     extra = functional.declarations(fn, ruleset, offset)
                 elif fn.ensures and fn.ensures[0].exists is not None:
-                    extra = aggregates.declarations(fn, ruleset, offset)
+                    extra = aggregates.declarations(fn, ruleset, offset, targets)
                 elif fn.info.division:
-                    extra = division_wp.declarations(fn, ruleset, offset)
+                    extra = division_wp.declarations(fn, ruleset, offset, targets)
                 elif fn.rank is not None:
-                    extra = recursion_wp.declarations(fn, ruleset, offset)
+                    extra = recursion_wp.declarations(fn, ruleset, offset, targets)
                 elif validation_wp.candidate(fn):
                     extra = validation_wp.declarations(
                         fn, ruleset, offset, validated, targets

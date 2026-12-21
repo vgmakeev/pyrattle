@@ -63,6 +63,12 @@ def declarations(fn, names, first, targets):
         for claim in col.claims(k, fn.lineno)
     ]
     pre.extend(assertion(c, scope) for p in fn.requires for c in p.claims)
+    from .heap_wp import universal
+
+    lists = {k: v.value for k, v in scope.items() if isinstance(v, ListTerm)}
+    for p in fn.requires:
+        for q in p.universals:
+            pre.append(universal(q, scope, lists, names, pre))
     result = "ℤ"
     out = {"result": "out"}
     if fields:
@@ -104,12 +110,47 @@ def declarations(fn, names, first, targets):
             return f"(done {port.finish(value, env) if port else value})"
 
         match step:
-            case ir.Assign(value=ir.Call() as call) | (ir.Call() as call) if port:
-                if call.name in port.methods:
+            case (
+                ir.Assign(value=ir.Call() as call)
+                | ir.Return(ir.Call() as call)
+                | (ir.Call() as call)
+            ):
+                if port and call.name in port.methods:
                     return port.invoke(
                         step, call, env, i, lambda scope: visit(local=scope)
                     )
-                from .wp_calls import application
+                from .wp_calls import Direct, application
+
+                target = targets.get(call.name)
+
+                def resume(value, _):
+                    local = env
+                    if isinstance(target, Direct) and target.fn.info.ports:
+                        if not port or not isinstance(step, ir.Assign):
+                            raise OutsideFragment
+                        returned, *updates = project(value, 1 + len(port.fields))
+                        local = env | dict(zip(port.fields, updates, strict=True))
+                        value = returned
+                    if isinstance(target, Direct) and target.result == "Bool":
+                        value = f"(cond {value} (of_nat 1) (of_nat 0))"
+                    if isinstance(step, ir.Return):
+                        return Program(finish(value), leaf)
+                    if not isinstance(step, ir.Assign):
+                        return visit()
+                    if isinstance(target, Direct) and (
+                        columns := target.fn.info.result_fields
+                    ):
+                        outputs = {
+                            f"{step.name}.{k}": field(c.kind, x)
+                            for (k, c), x in zip(
+                                columns.items(),
+                                project(value, len(columns)),
+                                strict=True,
+                            )
+                        }
+                    else:
+                        outputs = {step.name: value}
+                    return visit(local=local | outputs)
 
                 return application(
                     call,
@@ -119,11 +160,8 @@ def declarations(fn, names, first, targets):
                     {},
                     "(λ j. [])",
                     var,
-                    lambda value, _: (
-                        visit(local=env | {step.name: value})
-                        if isinstance(step, ir.Assign)
-                        else visit()
-                    ),
+                    resume,
+                    port,
                 )
             case ir.Branch(
                 ir.Compare(ir.Presence(owner, None), ast.Eq, marker), yes, no
@@ -140,6 +178,17 @@ def declarations(fn, names, first, targets):
                     env,
                     i,
                     lambda arm, scope: visit([*arm, *rest], scope),
+                )
+            case ir.Loop() if (
+                not port
+                and not fields
+                and len(rest) == 1
+                and isinstance(rest[0], ir.Return)
+            ):
+                from .scalar_wp import loop_program
+
+                return loop_program(
+                    step, env, names, None, lambda s: integer(rest[0].value, s), leaf
                 )
             case ir.Assert(claims):
                 child = visit()
@@ -234,6 +283,9 @@ def declarations(fn, names, first, targets):
         args = " ".join(port.impls) + " " + args
         laws = "".join(f"{law} → " for _, law in port.laws)
     label, prop, theorem = (f"goal{first + i}" for i in range(3))
+    from .wp_calls import Direct
+
+    targets[fn.name] = Direct(fn, label, prop, theorem, pre, result)
     predicate = conjunction(post) if post else "(true ≡ true)"
     hypotheses = "".join(f"{c} → " for c in pre)
     binders = " ".join(f"h{i}" for i in range(len(pre)))

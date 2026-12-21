@@ -157,12 +157,14 @@ def converse(definition: ast.FunctionDef):
     return None
 
 
-def verify(source: str, proposal: Proposal, mode: str):
+def verify(source: str, proposal: Proposal, mode: str, siblings=()):
     lines = source.split("\n")
     start = proposal.line - 1
     lines[start : proposal.replace_through or start] = proposal.rules
     try:
-        report, _ = check_source("\n".join(lines), z3_mode=mode, require_ir=True)
+        report, _ = check_source(
+            "\n".join(lines), z3_mode=mode, require_ir=True, siblings=siblings
+        )
         return report
     except (
         ValueError,
@@ -182,6 +184,7 @@ def suggest(
     rows,
     edits: list[Callable[[str], str]],
     mode: str,
+    siblings=(),
 ):
     weak = {i: row for i, row in enumerate(rows) if row["status"] == "weak_spec"}
     if fn.info.boolean:
@@ -207,13 +210,13 @@ def suggest(
             if rules and proposal not in proposals:
                 proposals.append(proposal)
     for proposal in proposals:
-        baseline = verify(source, proposal, mode)
+        baseline = verify(source, proposal, mode, siblings)
         if baseline.get("status") != "proven":
             continue
         obligations = proposal.obligations()
         rejected = []
         for i in weak:
-            report = verify(edits[i](source), proposal, mode)
+            report = verify(edits[i](source), proposal, mode, siblings)
             if (
                 report.get("status") == "disproven"
                 and report.get("function") == fn.node.name

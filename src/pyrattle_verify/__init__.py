@@ -154,6 +154,7 @@ def _module_entries(
         if isinstance(n, ast.ImportFrom) and n.module in {"enum", "datetime", "decimal"}
         for a in n.names
     )
+    models.update(k for dep in siblings for k in dep.names)
     dependencies = {}
     for name, node in definitions.items():
         # Read call targets, not arbitrary loads of locals named like helpers.
@@ -232,7 +233,7 @@ def _shield_module(
     if siblings:
         from .linking import link
 
-        tree, external = link(tree, siblings)
+        tree, external = link(tree, siblings, check_tools=False)
     functions = [
         f for f in prepare(tree, external=external) if f.node.name not in external
     ]
@@ -336,6 +337,16 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                 key,
             )
             linked = lookup(key)
+            if inspect.isclass(linked) and any(
+                isinstance(stmt, ast.ClassDef) and stmt.name == key
+                for stmt in ast.parse(dep.source).body
+            ):
+                if (
+                    linked.__name__ != key
+                    or Path(inspect.getfile(linked)).resolve() != expected_link[0]
+                ):
+                    raise VerificationError(f"Unexpected sibling type {key}")
+                continue
             if not inspect.isfunction(linked) or _origins.get(linked) != expected_link:
                 raise VerificationError(f"Unexpected sibling binding {key}")
     sig = inspect.signature(original)

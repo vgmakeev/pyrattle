@@ -62,7 +62,9 @@ def check(
         if audit_limit is not None:
             from .audit import audit
 
-            return diagnose(audit(source, mode, audit_limit))
+            return diagnose(
+                audit(source, mode, audit_limit, siblings=dependencies(path, source))
+            )
         siblings = dependencies(path, source)
         store = None
         if emit is None and cache is not False:

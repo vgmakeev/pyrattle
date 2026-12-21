@@ -1,6 +1,6 @@
 # Auditing Python contracts
 
-Run `pyrattle audit` on a checked module or a project directory. It uses the same discovery rules as `check`. It reads Python source and never imports or executes the application. The target files are unchanged. One invocation may run ty, Ruff and AnTT many times for mutations and proposed contract changes.
+Run `pyrattle audit` on a checked module or a project directory. It uses the same discovery rules as `check`. It reads Python source and never imports or executes the application. Named sibling dependencies are held fixed while the selected module is mutated. The target files are unchanged. One invocation may run ty, Ruff and AnTT many times for mutations and proposed contract changes.
 
 ```sh
 uv run pyrattle audit examples/pricing.py --z3 off
@@ -31,6 +31,8 @@ The auditor then changes one part of one function body at a time and rechecks th
 | `inconclusive` | Timeout, unsupported mutation, unknown verdict without an identified WP rejection, or unresolved return equivalence. |
 
 The search checks up to 64 pairs of different symbolic return expressions per mutation. It conjoins both path conditions and both input domains, asks for unequal results, then replays the candidate against the expression trees. It excludes paths with abstract call results or loop-head symbols. Z3 is optional. Without it the search uses small integers and neighbors of constants. The auditor handles call deletion and reordering separately. For example, require a closed transaction on exit and a notification counter increment to expose a missing commit or notification. A surviving swap can also indicate two intentionally commuting operations. Review the intended protocol before tightening the contract. Inputs listed in `inputs_not_in_postconditions` are syntactically absent from explicit postconditions. They may be irrelevant by design or constrained elsewhere.
+
+For a typed enumeration the auditor substitutes other declared members for return values. For a nested call such as `halve(cap(n))` it can bypass the outer helper and test `cap(n)`. Review `variant-return` and `bypass-wrapper` rows alongside the original postconditions. A passing edit without comparable concrete paths can still be inconclusive.
 
 ## Reviewing stronger contracts
 

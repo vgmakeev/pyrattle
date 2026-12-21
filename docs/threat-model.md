@@ -126,8 +126,13 @@ apart from the modeled updates.
 
 The [file resolver](../src/pyrattle_verify/linking.py) accepts named
 one-hop relative imports from ordinary sibling files. It rechecks the
-sibling source with ty and Ruff, then includes each selected leaf definition
-in the caller proof. At decoration time the runtime checks the supplied
+sibling source with ty and Ruff, then includes the selected definitions
+and their dependencies from that same file in the caller proof. A named
+schema import carries the field layout and the source of its class.
+Use explicit type imports and avoid collisions between dependency names.
+Audits pass the same sibling snapshot through the baseline and mutations.
+With import verification disabled, loading the runtime layout skips tool
+checks for siblings as well. CI must cover those exact files. At decoration time the runtime checks the supplied
 function against the verified origin, name and source text. Later calls
 use the same identity check as local helpers. The Python package loader,
 file identities and correspondence between inspected source and running

@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 from . import python_ir as ir
-from .certificates import OutsideFragment, conjunction, integer, pair
+from .certificates import ListTerm, OutsideFragment, conjunction, integer, pair
 from .effects import Frame
 from .scalar_wp import Callee, Program, evidence, invoke, project
 
@@ -116,8 +116,98 @@ class Summary:
     posts: list[tuple[str, str, list[str]]]
 
 
-def application(call, targets, names, env, refs, heap, var, continuation) -> Program:
+@dataclass(frozen=True)
+class Direct:
+    """A checked run theorem, including its exact argument and result ABI."""
+
+    fn: ir.Definition
+    program: str
+    prop: str
+    theorem: str
+    premises: list[str]
+    result: str = "ℤ"
+
+    @staticmethod
+    def actuals(call, env, refs, heap):
+        from .model_wp import OptionalTerm
+
+        args = []
+        for x in call.args:
+            if isinstance(x, ir.Read):
+                v = env.get(x.name)
+                if isinstance(v, (ListTerm, OptionalTerm)):
+                    args.append(v.value)
+                    continue
+                if x.name in refs:
+                    args.append(f"({heap} {refs[x.name]})")
+                    continue
+            if x is None:
+                raise OutsideFragment
+            args.append(integer(x, env))
+        return args
+
+    def invoke(
+        self, call, names, env, refs, heap, var, continuation, port=None
+    ) -> Program:
+        args = self.actuals(call, env, refs, heap)
+        inputs = " ".join(args)
+        pre = [
+            re.sub(r"\bx(\d+)\b", lambda m: args[int(m[1])], p) for p in self.premises
+        ]
+        premise = conjunction(pre) if pre else "(true ≡ true)"
+        laws = ""
+        if self.fn.info.ports:
+            if (
+                port is None
+                or next(iter(self.fn.info.ports.values())) is not port.model
+            ):
+                raise OutsideFragment
+            inputs = " ".join([*port.impls, inputs])
+            laws = " ".join(name for name, _ in port.laws)
+        actual = f"({names['run']} ({self.program} {inputs}))"
+        evidence_args = " ".join(project("req", len(pre)))
+        child = continuation(var, heap)
+        tactic = "first_of (omega (linear, lengths, division), grind (linear, lengths, division))"
+        if self.fn.info.division:
+            tactic = "omega (linear,division)"
+        elif not self.fn.info.model_wp:
+            tactic = "omega linear"
+        return Program(
+            f"(call ({self.result}) {actual} {premise} ({self.prop} {inputs}) (λ {var}. {child.term}))",
+            f"({evidence(len(pre), tactic)}, (λ req. {self.theorem} {inputs} {laws} {evidence_args}), (λ {var} facts{var}. {child.proof}))",
+        )
+
+
+@dataclass(frozen=True)
+class Ranked:
+    """Instantiate the public totality theorem, never the open recursive body."""
+
+    state: str
+    pre: str
+    post: str
+    measure: str
+    body: str
+    theorem: str
+    evidence: str
+
+    def invoke(
+        self, call, names, env, refs, heap, var, continuation, port=None
+    ) -> Program:
+        arg = pair(Direct.actuals(call, env, refs, heap))
+        value = f"({names['recur']} {self.state} (up ({self.measure} {arg})) {self.body} {arg})"
+        child = continuation(var, heap)
+        return Program(
+            f"(call ℤ {value} ({self.pre} {arg}) ({self.post} {arg}) (λ {var}. {child.term}))",
+            f"({self.evidence}, ({self.theorem} {arg}), (λ {var} facts{var}. {child.proof}))",
+        )
+
+
+def application(
+    call, targets, names, env, refs, heap, var, continuation, port=None
+) -> Program:
     target = targets.get(call.name)
+    if isinstance(target, (Direct, Ranked)):
+        return target.invoke(call, names, env, refs, heap, var, continuation, port)
     if isinstance(target, Callee):
         return invoke(call, env, var, continuation(var, heap), target, names["run"])
     if not isinstance(target, Summary):
@@ -136,6 +226,19 @@ def application(call, targets, names, env, refs, heap, var, continuation) -> Pro
             raise OutsideFragment
         address = refs.get(expr.name if key is None else (expr.name, key))
         if address is None:
+            # A model argument has no mutable heap cell. A single pure
+            # aggregate expression can observe its contents without writes.
+            v = env.get(expr.name)
+            body = layout.fn.body
+            if (
+                kind == "list[int]"
+                and isinstance(v, ListTerm)
+                and len(body) == 1
+                and isinstance(body[0], ir.Return)
+                and not isinstance(body[0].value, ir.Call)
+            ):
+                args.append(v.value)
+                continue
             raise OutsideFragment
         addresses.append(address)
         xs = f"({heap} {address})"

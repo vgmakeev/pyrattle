@@ -92,3 +92,30 @@ def reschedule(
     schedule: Schedule, day: date, delay: timedelta, status: OrderStatus
 ) -> date:
     return schedule.postpone(day, delay, status)
+
+
+@verified
+@requires(lambda bonus, amount: bonus <= amount)
+@ensures(lambda result, amount, bonus: result == amount - bonus)
+def compute_payable(
+    amount: Annotated[Decimal, Field(decimal_places=2, ge=0)],
+    bonus: Annotated[Decimal, Field(decimal_places=2, ge=0)],
+) -> Annotated[Decimal, Field(decimal_places=2, ge=0)]:
+    return max(amount - bonus, Decimal("0.00"))
+
+
+@verified
+@requires(lambda port: port.status == OrderStatus.DRAFT)
+@requires(lambda order, amount, bonus: bonus < amount <= order.limit)
+@ensures(lambda port: port.status == OrderStatus.CONFIRMED)
+@ensures(lambda result, amount, bonus: result.amount == amount - bonus)
+def submit_discounted(
+    port: OrderPort,
+    order: Order,
+    amount: Annotated[Decimal, Field(decimal_places=2, gt=0)],
+    bonus: Annotated[Decimal, Field(decimal_places=2, ge=0)],
+    now: datetime,
+    priority: Annotated[int, Field(gt=0)],
+) -> Receipt:
+    payable = compute_payable(amount, bonus)
+    return port.submit(order, payable, now, priority)

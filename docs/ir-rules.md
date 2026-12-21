@@ -373,8 +373,9 @@ reachable recursive call. At a successor the smaller state fits the
 remaining budget. The final theorem starts at `up (m x)`.
 
 The frontend supports direct integer-returning recursion with read-only
-list arguments. Mutual recursion and modular calls into these WP-only
-functions are outside the current fragment. The proof concerns mathematical
+list arguments. An ordinary WP caller can invoke a recursive helper by applying its
+totality theorem to a tuple of actual arguments. Mutual recursion and
+calls to other helpers inside the recursive body remain outside this fragment. The proof concerns mathematical
 termination. CPython can reach its recursion or memory limit first.
 
 ### Direct refinements and separate cells
@@ -395,8 +396,8 @@ under an arbitrary write via `frame`. Runtime identity checks connect separate
 addresses to separate Python objects. The frontend and this connection are
 trusted. [Calls](../src/pyrattle_verify/wp_calls.py) now instantiate bounds
 on actual arguments, prove pairwise address separation again at each
-disjoint call and merge the corresponding heap cells. Recursive functions
-remain separate from this composition. A list-valued call may be returned
+disjoint call and merge the corresponding heap cells. A recursive helper receives its own rank budget based on the actual
+arguments. A list-valued call may be returned
 directly. Binding its result as a new alias would require an identity
 guarantee beyond the current value contract.
 
@@ -405,6 +406,28 @@ symbolically executing paths. For fixed lists, scanning callee writes may
 suggest additional frame guarantees. The WP must establish each proposed
 guarantee before callers can use it. The gate runs this mode separately on
 each fixture and requires zero path obligations.
+
+### Boolean contracts and direct calls
+
+The [expression frontend](../src/pyrattle_verify/expressions.py) represents a pure comparison by an integer `g` such that the comparison holds exactly when `g ≤ 0`. This gives a compact encoding without expanding all combinations of branches.
+
+| Python predicate | Integer expression |
+|---|---|
+| `a <= b` | `a - b` |
+| `a < b` | `a - b + 1` |
+| `a == b` | `abs(a - b)` |
+| `a != b` | `1 - abs(a - b)` |
+| `P and Q` inside a disjunction | `max(g(P), g(Q))` |
+| `P or Q` | `min(g(P), g(Q))` |
+| `not P` | `1 - g(P)` |
+
+Strictness uses the discrete integer domain. The type pass checks units and converts tuple membership to equalities. Enum and text tags only support equality tests in these formulas. Top-level conjunctions can still split into independent goals. These rewrites apply to total, pure expressions. The checker keeps the existing guards for optional values, dictionary presence and conditional postconditions. It cannot use a short-circuit branch to justify an otherwise unsafe partial operation here.
+
+[Direct calls](../src/pyrattle_verify/wp_calls.py) store the program, result type, premises, predicate and checked theorem of a helper. A call instantiates these terms with the actual arguments. Its proof must establish the input obligations, apply the callee theorem to the actual run, then establish the continuation for **every** return value satisfying the predicate. This last step sees no facts about the implementation beyond the contract. The same `call` constructor handles products of fields, scalar results and Boolean decisions. The heap fragment threads an updated heap separately. A shared protocol also passes its method implementations and law hypotheses.
+
+The [aggregation rules](../src/pyrattle_verify/aggregates.py) encode `all(P)` by negating a search for a counterexample. A false result corresponds to an indexed witness for the negation. The two Boolean cases justify the inversion. A direct wrapper can forward a proved `any` or `all` decision using the matching predicate.
+
+[Regression tests](../tests/test_disjunction_composition_wp.py) check a missing precondition, a still-provable but weaker callee, a forbidden state, the wrong permitted state, and rebinding after import. Only the trusted translation chooses the projections and names of the called functions. The kernel checks their instantiated types and proofs.
 
 ### Protocol clients
 
@@ -494,8 +517,8 @@ translations with Z3 off and check the failing AnTT goal.
 ### Coverage and trust
 
 `./scripts/check-certificates.sh` requires `wp_checked` and `ir_checked`
-to match in every artifact, with 130 distinct functions across 47 modules.
-The 59 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
+to match in every artifact, with 133 distinct functions across 47 modules.
+The 62 functions in `quantifiers.py`, `recursion.py`, `pydantic_models.py`,
 `safety_shield.py`, `framework_boundaries.py`, `arithmetic_divmod.py`,
 `enums_fsm.py`, `temporal.py`, `money_decimal.py`, `protocol_models.py`,
 `dataclasses_stdlib.py`, `strings_ownership.py`, `builtins_aggregates.py`,
@@ -504,14 +527,14 @@ through WP. The other 71 retain their 703 symbolic path obligations.
 The gate then [builds one standalone file](../src/pyrattle_verify/standalone.py)
 with just the shared AnTT rules and WP programs. It bypasses symbolic path execution
 and requires a fresh kernel replay. Set `PYRATTLE_WP_BUNDLE` to a new
-file path to keep the replayed artifact. The current bundle contains 566
+file path to keep the replayed artifact. The current bundle contains 575
 declarations with one indexed code family, one soundness theorem and
 one total recursion theorem.
 
 The [reproduction commands](../README.md#reproduce-the-proofs) use separate
 processes and new output paths. On CPython 3.14.6 (macOS arm64), hash seeds
-11 and 73 produced the same 301,613 bytes as the replayed file. Its SHA-256
-was `d2d61d365e476e84fc6661447fead57c9264d2176847314924b325dda8bc3dd7`.
+11 and 73 produced the same 309,852 bytes as the replayed file. Its SHA-256
+was `5260e6f7492d8b9ecb2c1462a28c6f33277ddab734897f96028d090b99efc42a`.
 This fingerprint identifies that example snapshot. Recheck the proof when
 the sources, library revision or generator change.
 

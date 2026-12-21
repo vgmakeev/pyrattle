@@ -36,6 +36,8 @@ class Registry:
         self.imports: set[str] = set()
         self.frozen: set[str] = set()
         self.fields: dict[str, list[str]] = {}
+        self.record_helpers: set[str] = set()
+        self.helpers: dict[str, Signature] = {}
         self.methods: dict[tuple[str, str], Signature] = {}
         self.enums: dict[str, Tags] = {}
         self.records: dict[str, dict[str, Model]] = {}
@@ -140,7 +142,7 @@ class Registry:
                                 guard.test, fields, self.imports
                             ) or expr.condition(guard.test)
 
-    def function(self, fn, owner=None) -> Boundary | None:
+    def function(self, fn, owner=None, *, collect=False) -> Boundary | None:
         slots = {}
         bindings = {}
         if owner:
@@ -163,6 +165,14 @@ class Registry:
         for arg in fn.args.args:
             arg.annotation = erase(arg.arg, arg.annotation)
         fn.returns = erase("result", fn.returns)
+        if collect:
+            self.helpers[fn.name] = Signature(
+                [a.arg for a in fn.args.args],
+                bindings,
+                Boundary(slots),
+                name(fn.returns) == "bool",
+            )
+            return None
         ports = {port for port, _ in self.methods}
         signatures = [
             sig
@@ -175,8 +185,18 @@ class Registry:
                 )
             )
         ]
+        helpers = [
+            self.helpers[n.func.id]
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id in self.helpers
+        ]
+        signatures.extend(helpers)
         if (
             not owner
+            and fn.name not in self.record_helpers
+            and not any(h.boundary.slots or h.records for h in helpers)
             and not slots
             and ports.isdisjoint(bindings.values())
             and self.frozen.isdisjoint(bindings.values())
@@ -225,7 +245,7 @@ class Registry:
             fn.body = expr.block(fn.body)
         return Boundary(slots, expr.product, decimal_context=expr.money is not None)
 
-    def project(self, tree, *, skip=()) -> dict[str, Boundary]:
+    def project(self, tree, *, skip=(), external=None) -> dict[str, Boundary]:
         imports = [node for node in tree.body if isinstance(node, ast.ImportFrom)]
         # The original JSON handoff also models Literal fields. It owns
         # validation of raw bytes, which has a separate IR and proof rule.
@@ -234,16 +254,50 @@ class Registry:
             or name(n) == "str"
             for n in ast.walk(tree)
         )
+        for key, fn in (external or {}).items():
+            info = fn.info
+            records = dict(info.records)
+            if info.result_model:
+                records["result"] = info.result_model
+            self.helpers[key] = Signature(
+                list(info.parameters),
+                records,
+                info.boundary or Boundary({}),
+                info.boolean,
+            )
+        record_types = {n.name for n in tree.body if isinstance(n, ast.ClassDef)}
+        called = {name(x.func) for x in ast.walk(tree) if isinstance(x, ast.Call)}
         if not any(
-            n.module in {*IMPORTS, "dataclasses"}
-            or any(a.name == "Protocol" for a in n.names)
-            for n in imports
-        ) and (
-            not uses_text_or_literal
-            or any(
-                isinstance(n, ast.Attribute)
-                and n.attr in {"model_validate_json", "model_validate"}
-                for n in ast.walk(tree)
+            isinstance(n, ast.Attribute)
+            and n.attr in {"model_validate_json", "model_validate"}
+            for n in ast.walk(tree)
+        ):
+            self.record_helpers = {
+                n.name
+                for n in tree.body
+                if isinstance(n, ast.FunctionDef)
+                and n.name in called
+                and (
+                    name(n.returns) in record_types
+                    or any(name(a.annotation) in record_types for a in n.args.args)
+                )
+            }
+        needs_records = bool(self.record_helpers)
+        if (
+            not needs_records
+            and not any(h.boundary.slots or h.records for h in self.helpers.values())
+            and not any(
+                n.module in {*IMPORTS, "dataclasses"}
+                or any(a.name == "Protocol" for a in n.names)
+                for n in imports
+            )
+            and (
+                not uses_text_or_literal
+                or any(
+                    isinstance(n, ast.Attribute)
+                    and n.attr in {"model_validate_json", "model_validate"}
+                    for n in ast.walk(tree)
+                )
             )
         ):
             return {}
@@ -289,6 +343,14 @@ class Registry:
                             if signature:
                                 boundaries[f"{node.name}.{method.name}"] = signature
             if isinstance(node, ast.FunctionDef):
+                if phase != 2:
+                    # Project every signature before lowering any body, including forward calls.
+                    for helper in tree.body:
+                        if (
+                            isinstance(helper, ast.FunctionDef)
+                            and helper.name not in skip
+                        ):
+                            self.function(deepcopy(helper), collect=True)
                 phase = 2
                 if node.name not in skip and (boundary := self.function(node)):
                     boundaries[node.name] = boundary
@@ -537,7 +599,14 @@ class Lower:
         return ast.copy_location(value, node)
 
     def condition(self, node):
+        from ..expressions import membership
+
+        node = membership(node)
         match node:
+            case ast.Call(func=ast.Name(id="all" | "any")):
+                return node
+            case ast.Constant(value=bool()):
+                return node
             case ast.Call(func=ast.Name(id="$route")):
                 return node
             case ast.Compare(
@@ -647,6 +716,23 @@ class Lower:
                         reject(stmt, "cannot change projected units")
                     stmt.value = ast.copy_location(expr, v)
                     self.slots[key] = unit
+                case ast.While(orelse=[]):
+                    stmt.test = self.condition(stmt.test)
+                    if self.pending:
+                        reject(stmt, "loop tests must be total")
+                    stmt.body = self.block(stmt.body)
+                case ast.Expr(
+                    value=ast.Call(
+                        func=ast.Name(id="invariant" | "decreases" as marker), args=[x]
+                    ) as call
+                ):
+                    call.args = [
+                        self.condition(x)
+                        if marker == "invariant"
+                        else self.expect(x, None)
+                    ]
+                    if self.pending:
+                        reject(stmt, "loop contracts must be total")
                 case ast.Assert():
                     stmt.test = self.condition(stmt.test)
                 case ast.If():

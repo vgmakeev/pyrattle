@@ -20,12 +20,16 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 | Check | Acceptance criterion |
 |---|---|
-| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 47 modules, 130 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
+| [Whole-function proofs](docs/ir-rules.md#coverage-and-trust) | 47 modules, 133 functions, identical `wp_checked` and `ir_checked` sets, zero unchecked. Replay every artifact with a fresh kernel check. |
 | Direct weakest preconditions (WP) | The same functions pass without path obligations or Z3. Replay the standalone bundle with one shared soundness theorem, no holes and no added axioms. |
-| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 59 use direct WP. |
+| [Additional path certificates](docs/ir-certificates.md) | The default run also checks 703 path obligations for 71 of the functions. The other 62 use direct WP. |
 | [Rattle parity](docs/parity.md) | Reproduce the pinned 21-scenario matrix. Keep reference-machine observations, Python proofs and upstream proof verdicts separate. |
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
+
+## 0.1.4 coverage
+
+[Boolean contracts](examples/enums_fsm.py) describe allowed input/output pairs. [Direct modular calls](examples/protocol_models.py) reuse the callee theorem in the caller's proof. Tests cover nested calls, one-hop imports, typed bounds, mutated transitions and weakened helper guarantees. The core soundness theorem is unchanged.
 
 ## 0.1.3 coverage
 

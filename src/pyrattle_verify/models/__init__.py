@@ -96,11 +96,13 @@ class Boundary:
         )
 
 
-def project(tree: ast.Module, *, skip=(), projected=None) -> dict[str, Boundary]:
+def project(
+    tree: ast.Module, *, skip=(), projected=None, external=None
+) -> dict[str, Boundary]:
     from .lowering import Registry
 
     registry = Registry()
-    result = registry.project(tree, skip=skip)
+    result = registry.project(tree, skip=skip, external=external)
     if projected is not None:
         projected.update(registry.records)
     return result

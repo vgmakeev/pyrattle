@@ -60,6 +60,14 @@ The projected fragment supports direct functions and frozen records. Use named i
 - [Integer built-ins](../examples/builtins_aggregates.py) include binary `min` and `max` and unary `abs`. Use compatible units for fixed decimals and durations. Dates and UTC timestamps support ordering and extrema. Apply `abs` to their difference, since Python has no absolute value for an instant.
 - [List aggregates](ir-rules.md#built-in-aggregates) handle a direct Boolean `any` decision over a whole list or a bounded prefix and integer `sum(items)` in code, invariants and postconditions. Filters, a custom start value and arbitrary iterators are outside this fragment.
 
+## Composing verified helpers
+
+The 0.1.4 example suite checks 133 functions in 47 modules. The standalone WP bundle has 575 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
+
+- [Transition contracts](../examples/enums_fsm.py) combine comparisons with `and`, `or` and finite tuple membership. The same integer encoding works over projected scalar fields, fixed-scale decimals, UTC instants, dates and durations. Use equality for tags and text.
+- [Protocol clients](../examples/protocol_models.py) can call typed helpers before invoking a method. Direct calls use the established postcondition and result bounds. Narrow input domains must be justified at each call.
+- [Tests](../tests/test_disjunction_composition_wp.py) exercise same-module and one-hop imports, named record arguments, nested calls, sums, quantifiers and guarded arithmetic. Recursive helpers export their totality theorem to ordinary callers. Use simple positional arguments. Bind intermediate results explicitly when expressions depend on evaluation order. Arbitrary higher-order dispatch and unrestricted composition of distinct IR fragments remain outside the checked subset.
+
 ## Control and structured data
 
 - [Typed cleanup](../examples/exceptions_context.py) verifies explicit local exceptions and contracted synchronous context managers. A counter distinguishes commit from rollback even though both leave the transaction closed.

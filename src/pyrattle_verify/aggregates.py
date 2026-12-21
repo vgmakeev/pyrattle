@@ -73,11 +73,13 @@ def helpers(first, names, *, existential=False):
     return source.format(**bindings).split("\n\n"), names | bindings
 
 
-def declarations(fn, names, first):
+def declarations(fn, names, first, targets):
+    from .scalar_wp import Program
+    from .wp_calls import Direct
+
     if (
         len(fn.ensures) != 1
         or len(fn.body) != 1
-        or not isinstance(fn.body[0], ir.ReturnBool)
         or any(p.universals or p.guarded or p.when or p.skip_if for p in fn.requires)
     ):
         raise OutsideFragment
@@ -95,7 +97,7 @@ def declarations(fn, names, first):
     pre = [assertion(c, env) for p in fn.requires for c in p.claims]
     bounds = []
 
-    def query(q):
+    def query(q, invert):
         sequence = env.get(q.owner)
         if not isinstance(sequence, ListTerm) or q.lower not in (None, 0):
             raise OutsideFragment
@@ -111,19 +113,47 @@ def declarations(fn, names, first):
         value = f"({test} {a} {b})"
         if op is ast.NotEq:
             value = f"(cond {value} false true)"
+        if invert:
+            value = f"(cond {value} false true)"
         return f"{base} (λ z. {value})"
 
-    spec = query(fn.ensures[0].exists)
+    opposite = fn.ensures[0].counterexample
+    spec = query(fn.ensures[0].exists, opposite)
+    forwarded = None
     match fn.body[0]:
-        case ir.ReturnBool(ir.Exists(q)):
-            result = f"(any {query(q)})"
+        case ir.Return(ir.Call() as call):
+            target = targets.get(call.name)
+            if not isinstance(target, Direct) or target.result != "Bool":
+                raise OutsideFragment
+            forwarded = target.invoke(
+                call,
+                names,
+                env,
+                {},
+                None,
+                "answer",
+                lambda value, _: Program(f"(done {value})", "factsanswer"),
+            )
+            result = ""
+        case ir.ReturnBool(ir.Exists(q, negated)):
+            result = f"(any {query(q, negated)})"
+            if negated:
+                result = f"(cond {result} false true)"
         case ir.ReturnBool(bool() as flag):
             result = "true" if flag else "false"
         case _:
             raise OutsideFragment
-    label, prop, theorem = (f"goal{first + i}" for i in range(3))
     proof = f"({names['find']} {spec}, (λ w. {names['found']} {spec} w.0 w.1 w.2))"
     term = f"(done {result})"
+    extra = []
+    if forwarded is not None:
+        term, proof = forwarded.term, forwarded.proof
+    elif opposite:
+        negate = f"goal{first}"
+        extra.append(f"""{negate} : (b : Bool) → ((cond b false true ≡ false → b ≡ true) × (b ≡ true → cond b false true ≡ false))
+{negate} true = ((λ _. refl), (λ _. refl))
+{negate} false = ((λ e. absurd (false≢true (sym e))), (λ e. absurd (false≢true e)))""")
+        proof = f"((λ h. {names['find']} {spec} (({negate} (any {spec})).0 h)), (λ w. ({negate} (any {spec})).1 ({names['found']} {spec} w.0 w.1 w.2)))"
     if bounds:
         bounds = list(dict.fromkeys(bounds))
         term = f"(check {conjunction(bounds)} {term})"
@@ -131,12 +161,16 @@ def declarations(fn, names, first):
     exists = f"({names['witness']} {spec})"
     premises = "".join(f"{c} → " for c in pre)
     binders = " ".join(f"h{i}" for i in range(len(pre)))
+    label, prop, theorem = (f"goal{first + len(extra) + i}" for i in range(3))
+    flag = "false" if opposite else "true"
+    targets[fn.name] = Direct(fn, label, prop, theorem, pre, "Bool")
     return [
+        *extra,
         f"""-- Existential WP for {fn.name}
 abbrev {label} : {sig} → {names["code"]} Bool
 {label} {args} = {term}""",
         f"""abbrev {prop} : {sig} → Bool → Type 0
-{prop} {args} out = (out ≡ true → {exists}) × ({exists} → out ≡ true)""",
+{prop} {args} out = (out ≡ {flag} → {exists}) × ({exists} → out ≡ {flag})""",
         f"""{theorem} : {sig} → {premises}{prop} {args} ({names["run"]} ({label} {args}))
 {theorem} {args} {binders} =
   {names["sound"]} ({label} {args}) ({prop} {args}) {proof}""",

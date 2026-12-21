@@ -44,3 +44,31 @@ def cancel(status: OrderStatus) -> OrderStatus:
             return OrderStatus.CANCELLED
         case _:
             return status
+
+
+@verified
+@requires(
+    lambda status: (
+        status in (OrderStatus.DRAFT, OrderStatus.CONFIRMED, OrderStatus.CANCELLED)
+    )
+)
+@ensures(
+    lambda result: (
+        result == OrderStatus.CONFIRMED
+        or result == OrderStatus.PAID
+        or result == OrderStatus.CANCELLED
+    )
+)
+@ensures(
+    lambda status, result: (
+        (status == OrderStatus.DRAFT and result == OrderStatus.CONFIRMED)
+        or (status == OrderStatus.CONFIRMED and result == OrderStatus.PAID)
+        or (status == OrderStatus.CANCELLED and result == OrderStatus.CANCELLED)
+    )
+)
+def advance(status: OrderStatus) -> OrderStatus:
+    if status == OrderStatus.DRAFT:
+        return OrderStatus.CONFIRMED
+    if status == OrderStatus.CONFIRMED:
+        return OrderStatus.PAID
+    return OrderStatus.CANCELLED

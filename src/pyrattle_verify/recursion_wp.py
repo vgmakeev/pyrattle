@@ -12,7 +12,7 @@ _ARITH = (
 )
 
 
-def declarations(fn, names, first):
+def declarations(fn, names, first, targets):
     params = fn.info.parameters
     state = conjunction(["ℤ" if k == "int" else "List ℤ" for k in params.values()])
     fields = dict(zip(params, project("x", len(params)), strict=True))
@@ -104,6 +104,16 @@ def declarations(fn, names, first):
                 raise OutsideFragment
 
     program = encode(fn.body, env)
+    from .wp_calls import Ranked
+
+    proofs = [
+        proof
+        for p in fn.requires
+        for proof in ([tactic] * len(p.claims) + [all_proof(q) for q in p.universals])
+    ]
+    targets[fn.name] = Ranked(
+        state, pre, post, measure, body, theorem, pair(proofs) if proofs else "refl"
+    )
     return [
         f"""-- Recursive WP domain for {fn.name}
 abbrev {pre} : {state} → Type 0

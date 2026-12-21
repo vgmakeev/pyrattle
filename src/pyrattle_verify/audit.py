@@ -109,6 +109,8 @@ def edits(node: ast.AST, boolean: bool) -> Iterator[Edit]:
                     yield Edit("comparison", node, changed)
         case ast.UnaryOp(op=ast.Not() | ast.USub()):
             yield Edit("remove-negation", node, node.operand)
+        case ast.Call(func=ast.Name(), args=[ast.Call() as inner], keywords=[]):
+            yield Edit("bypass-wrapper", node, inner)
         case ast.Call(args=[a, b], keywords=[]):
             if ast.dump(a) != ast.dump(b):
                 changed = copy(node)
@@ -146,7 +148,43 @@ def _is_effect_call(stmt: ast.stmt) -> bool:
     )
 
 
-def mutations(node: ast.FunctionDef, boolean: bool):
+def typed_edits(stmt, boolean, domain):
+    """Keep replacement values inside the declared enum or decimal carrier."""
+    from .models.decimal import Fixed
+    from .models.enums import Tags
+
+    for edit in edits(stmt, boolean):
+        if edit.kind != "constant-return":
+            yield edit
+        elif isinstance(domain, Tags):
+            if (
+                isinstance(edit.replacement, ast.Constant)
+                and edit.replacement.value == 0
+            ):
+                for value in domain.members:
+                    replacement = (
+                        ast.Constant(value)
+                        if domain.name == "Literal"
+                        else ast.Attribute(
+                            ast.Name(domain.name, ast.Load()), str(value), ast.Load()
+                        )
+                    )
+                    yield Edit("variant-return", edit.node, replacement)
+        elif isinstance(domain, Fixed) and isinstance(edit.replacement, ast.Constant):
+            yield Edit(
+                edit.kind,
+                edit.node,
+                ast.Call(
+                    ast.Name("Decimal", ast.Load()),
+                    [ast.Constant(str(edit.replacement.value))],
+                    [],
+                ),
+            )
+        else:
+            yield edit
+
+
+def mutations(node: ast.FunctionDef, boolean: bool, domain=None):
     for a, b in zip(node.body, node.body[1:], strict=False):
         if (
             isinstance(a, ast.Assign)
@@ -170,7 +208,7 @@ def mutations(node: ast.FunctionDef, boolean: bool):
             if key not in seen:
                 seen.add(key)
                 yield drop
-        for edit in edits(stmt, boolean):
+        for edit in typed_edits(stmt, boolean, domain):
             key = (
                 edit.node.lineno,
                 edit.node.col_offset,
@@ -234,10 +272,10 @@ def difference(original: Function, changed: Function, solver):
     return {"status": "inconclusive", "reason": "no differing return found"}
 
 
-def trial(source: str, edit: Edit, fn: Function, mode: str, solver):
+def trial(source: str, edit: Edit, fn: Function, mode: str, solver, siblings=()):
     try:
         report, functions = check_source(
-            edit.apply(source), z3_mode=mode, require_ir=True
+            edit.apply(source), z3_mode=mode, require_ir=True, siblings=siblings
         )
         if report["status"] == "proven":
             if edit.kind in {"drop-call", "swap-calls"}:
@@ -294,10 +332,12 @@ def controls(proof: str, count: int):
     return "passed" if result.get("failed_goal") == count else "inconclusive"
 
 
-def audit(source: str, mode: str, limit: int):
+def audit(source: str, mode: str, limit: int, *, siblings=()):
     with TemporaryDirectory(prefix="pyrattle-audit-") as folder:
         file = Path(folder) / "Lib.antt"
-        report, functions = check_source(source, file, z3_mode=mode, require_ir=True)
+        report, functions = check_source(
+            source, file, z3_mode=mode, require_ir=True, siblings=siblings
+        )
         result = {"baseline": report, "coverage_required": "whole-function"}
         if report["status"] != "proven":
             return {
@@ -328,7 +368,8 @@ def audit(source: str, mode: str, limit: int):
         rows = []
         attempted = []
         truncated = False
-        for edit in mutations(definitions[name], fn.info.boolean):
+        domain = fn.info.boundary.slots.get("result") if fn.info.boundary else None
+        for edit in mutations(definitions[name], fn.info.boolean, domain):
             if len(rows) >= limit:
                 truncated = True
                 break
@@ -336,7 +377,7 @@ def audit(source: str, mode: str, limit: int):
             rows.append(
                 {
                     **edit.describe(),
-                    **trial(source, edit, fn, mode, solver),
+                    **trial(source, edit, fn, mode, solver, siblings),
                 }
             )
         counts = Counter(row["status"] for row in rows)
@@ -378,7 +419,7 @@ def audit(source: str, mode: str, limit: int):
         )
         if counts["weak_spec"]:
             audited[-1]["suggestion"] = suggest(
-                source, definition, fn, paths(fn), rows, attempted, mode
+                source, definition, fn, paths(fn), rows, attempted, mode, siblings
             )
     status = "no_findings"
     if not audited or any(row["status"] == "incomplete" for row in audited):

@@ -354,9 +354,7 @@ def display(path: Path, report: dict[str, Any]):
             print(f"  {k} = {v}")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="pyrattle")
-    parser.add_argument("command", choices=["check", "audit"])
+def _check_options(parser):
     parser.add_argument(
         "file",
         type=Path,
@@ -399,7 +397,58 @@ def main(argv=None):
     parser.add_argument(
         "--max-mutants", type=int, help="Audit limit per function (default 12)"
     )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="pyrattle")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in (
+        ("check", "Verify Python modules"),
+        ("audit", "Test contracts against mutations"),
+    ):
+        _check_options(commands.add_parser(name, help=help_text))
+    doctor = commands.add_parser("doctor", help="Inspect the verification environment")
+    doctor.add_argument(
+        "--strict", action="store_true", help="Fail if AnTT, ty or Ruff is unavailable"
+    )
+    doctor.add_argument("--json", action="store_true")
+    replay = commands.add_parser(
+        "replay", help="Recheck a saved AnTT certificate without the cache"
+    )
+    replay.add_argument("file", type=Path)
+    replay.add_argument("--json", action="store_true")
+    demo = commands.add_parser(
+        "demo", help="Create a checkout example and runtime test"
+    )
+    demo.add_argument("--out", type=Path, required=True)
+    demo.add_argument(
+        "--force", action="store_true", help="Replace existing demo files only"
+    )
     args = parser.parse_args(argv)
+    if args.command == "demo":
+        from .demo import create
+
+        try:
+            create(args.out, args.force)
+        except OSError as exc:
+            parser.error(str(exc))
+        return 0
+    if args.command in {"doctor", "replay"}:
+        from .inspection import artifact, environment, show_environment
+
+        if args.command == "doctor":
+            report = environment()
+            code = 2 if args.strict and not report["ready_for_verify"] else 0
+        else:
+            report = artifact(args.file)
+            code = exit_code(report)
+        if args.json:
+            print(json.dumps({"schema_version": 1, **report}, ensure_ascii=False))
+        elif args.command == "doctor":
+            show_environment(report)
+        else:
+            display(args.file, report)
+        return code
     audit_limit = None
     if args.command == "audit":
         if not args.require_ir or args.emit is not None or args.wp_only:

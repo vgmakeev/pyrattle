@@ -1,10 +1,19 @@
-# PyRattle
+<p align="center">
+  <img src="docs/assets/pyrattle.png" width="112" height="112" alt="PyRattle logo">
+</p>
+<h1 align="center">PyRattle</h1>
+<p align="center">
+  <a href="#try-it">Quickstart</a> ·
+  <a href="examples/README.md">Examples</a> ·
+  <a href="#reproduce-the-proofs">Proofs</a> ·
+  <a href="docs/threat-model.md">Threat model</a> ·
+  <a href="docs/contract-audit.md">Audit</a> ·
+  <a href=".agents/skills/pyrattle/SKILL.md">Agent skills</a>
+</p>
 
 **Rattle-style formal verification for Python, powered by [AnTT](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt), the proof checker behind Anthropic’s [Rattle](https://github.com/anthropics/rattle).**
 
 Check Python contracts before deployment. PyRattle combines Pydantic, ty and Ruff with machine-checked proofs and JSON diagnostics for developers and AI agents. Use `uv` or `uvx` on **macOS (Apple Silicon) and Linux**. No Bazel or Linux VM is required on macOS.
-
-[Platform status](#platforms-and-size) · [Quickstart](#try-it) · [Agent guide](AGENTS.md)
 
 ## Can a webhook fire before commit?
 
@@ -48,10 +57,29 @@ This is a conditional guarantee. The integer is *ghost state*, an observable pro
 
 ## Try it
 
+### Give your coding agent one request
+
+> Read the [PyRattle skill](.agents/skills/pyrattle/SKILL.md). Check the toolchain, generate a checkout demo, verify it and replay its certificate. Remove `db.commit()` in a copy and show the failing obligation. Audit the original and explain which effect its contract leaves optional.
+
+With the verification tools installed and the environment active, run
+
+```sh
+pyrattle doctor --strict
+pyrattle demo --out my-check
+pyrattle check my-check/checkout.py --wp-only --no-cache --emit checkout.antt
+pyrattle replay checkout.antt --json
+python my-check/test_checkout.py
+pyrattle audit my-check/checkout.py --json
+```
+
+The demo uses frozen dataclasses and the standard library test runner. It prints a command to break a temporary copy. The original passes verification, but the audit intentionally exits 1. The contract requires a closed transaction and the right receipt, yet permits dropping `notify`. See [how to specify a call count](examples/framework_boundaries.py). Use `--force` only to replace the three generated files.
+
+### Install the tools
+
 With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
 
 ```sh
-uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.4-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.5-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
 ```
 
 For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
@@ -91,7 +119,7 @@ For local iteration, `pyrattle check --cache --wp-only --json` reuses successful
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
 
-## Supported Python, 0.1.0–0.1.4
+## Supported Python, 0.1.0–0.1.5
 
 The checker accepts a closed subset. The examples below show which operations compose in each fragment.
 
@@ -169,7 +197,7 @@ Developers and agents write ordinary typed Python. Keep request handlers, databa
 | Linux x86-64 | An earlier wheel passed a smaller suite under QEMU. The [CI workflow](.github/workflows/ci.yml) targets a hosted x86-64 runner for the full suite. |
 | Linux arm64 | Native CI target. A passing run on that architecture is required before claiming validation. |
 
-The `pyrattle-verify` wheel is about **243 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
+The `pyrattle-verify` wheel is about **247 KB** with **zero mandatory Python dependencies**. On macOS arm64 the compressed downloads for `pyrattle-antt`, ty and Ruff total about **49 MB** for AnTT binding 0.1.0, ty 1.5.0 and Ruff 0.17.8. These figures exclude Python, optional Pydantic and Z3, and source-build tools. Installed sizes differ.
 
 The [upstream Rattle build guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md#bootstrapping) specifies x86-64 Linux and Bazel and reports a four-to-six-hour compiler bootstrap on 12 cores with 32 GiB of RAM. PyRattle loads AnTT in process. It does not bootstrap the Rattle compiler.
 
@@ -182,10 +210,13 @@ out=$(mktemp -d)
 PYTHONHASHSEED=11 PYRATTLE_WP_BUNDLE="$out/wp-all.antt" ./scripts/check-certificates.sh
 PYTHONHASHSEED=73 PYRATTLE_WP_BUNDLE="$out/repeat.antt" ./scripts/check-certificates.sh
 cmp "$out/wp-all.antt" "$out/repeat.antt"
+uv run --no-sync pyrattle replay "$out/wp-all.antt" --json
 uv run --no-sync python -m scripts.rattle_port.parity --check
 ```
 
-The counts measure this example suite. See [IR rules](docs/ir-rules.md), [Python semantics](docs/python-semantics.md), [additional path proofs](docs/ir-certificates.md) and the [roadmap](ROADMAP.md) for what each check establishes.
+`replay` checks the goals present in the file with a fresh kernel and reports its SHA-256. Compare the digest and declaration count with a trusted build to detect replacement or truncation. A valid proof alone cannot identify the Python source it came from.
+
+The counts measure this [example suite](examples/README.md). See [IR rules](docs/ir-rules.md), [Python semantics](docs/python-semantics.md), [additional path proofs](docs/ir-certificates.md) and the [roadmap](ROADMAP.md) for what each check establishes.
 
 ## License
 

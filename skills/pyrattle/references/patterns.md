@@ -66,7 +66,7 @@ For [direct recursion](../../../examples/recursion.py) put `decreases(n)` first,
 
 ## Alternatives and helper contracts
 
-The [0.1.4 replay](../../../docs/ir-rules.md#coverage-and-trust) covers 133 functions in 47 modules and 575 declarations.
+The [0.1.5 replay](../../../docs/ir-rules.md#coverage-and-trust) covers 133 functions in 47 modules and 575 declarations.
 
 - For [finite states](../../../examples/enums_fsm.py), use `status in (State.OPEN, State.CLOSED)` for an input domain. For transitions, write `(before == State.OPEN and result == State.CLOSED) or (before == State.CLOSED and result == State.CLOSED)` when both source states must close. Test a wrong pair as well as an invalid tag.
 - Combine pure comparisons inside `@requires`, `@ensures` or `invariant`. Keep each operand in the same projected domain. Use exact decimal literals, compatible scales and UTC timestamps. Give partial operations their own safety proof.

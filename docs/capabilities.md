@@ -62,7 +62,7 @@ The projected fragment supports direct functions and frozen records. Use named i
 
 ## Composing verified helpers
 
-The 0.1.4 example suite checks 133 functions in 47 modules. The standalone WP bundle has 575 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
+The 0.1.5 example suite checks 133 functions in 47 modules. The standalone WP bundle has 575 declarations. See the [reproduction commands](../README.md#reproduce-the-proofs).
 
 - [Transition contracts](../examples/enums_fsm.py) combine comparisons with `and`, `or` and finite tuple membership. The same integer encoding works over projected scalar fields, fixed-scale decimals, UTC instants, dates and durations. Use equality for tags and text.
 - [Protocol clients](../examples/protocol_models.py) can call typed helpers before invoking a method. Direct calls use the established postcondition and result bounds. Narrow input domains must be justified at each call.

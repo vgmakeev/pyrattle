@@ -32,6 +32,8 @@ PY
 
 ## Replay policy
 
+Start with `pyrattle doctor --strict --json` to test a fresh proof against the mounted libraries. Run `pyrattle replay proof.antt --json` for a single emission or standalone bundle. Compare `sha256` and `declarations` with the expected artifact. Replay checks the submitted goals and cannot recover missing trailing goals from a different build.
+
 Use `prove(text, count)` with the expected number of declarations. Names must be contiguous from `goal0`. A successful report requires the whole project accepted, every expected declaration freshly kernel-checked, zero holes, zero added axioms, empty trust lists and exactly the native `nat` extension. Never accept a cached, assumed or omitted goal. Cached normalization is separate from proof acceptance.
 
 Run `./scripts/check-certificates.sh` after a generator change. Set `PYRATTLE_WP_BUNDLE` to a fresh filename to retain the standalone artifact. Repeat with a different hash seed and compare bytes using [the replay commands](../../README.md#reproduce-the-proofs). An independent process still uses the same kernel. The theorem applies to emitted programs under their stated premises.

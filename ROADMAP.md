@@ -27,6 +27,10 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
 
+## 0.1.5 tools
+
+[Try the CLI](README.md#try-it) with `doctor`, `demo` and `replay`. The [catalog](examples/README.md) lists every module and function in the acceptance suite. The [agent guide](AGENTS.md) explains skill discovery. The acceptance baseline and proof rules are unchanged.
+
 ## 0.1.4 coverage
 
 [Boolean contracts](examples/enums_fsm.py) describe allowed input/output pairs. [Direct modular calls](examples/protocol_models.py) reuse the callee theorem in the caller's proof. Tests cover nested calls, one-hop imports, typed bounds, mutated transitions and weakened helper guarantees. The core soundness theorem is unchanged.

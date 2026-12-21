@@ -65,7 +65,7 @@ def accepted(
         and report["holes"] == {"goals": 0, "declarations": 0}
         and not report["caught"]
         and not report["stopped"]
-        and not report.get("axioms")
+        and report["axioms"] == 0
         and not report["trust"]["assumed"]
         and not report["trust"]["on_trust"]
         and not report["trust"]["withheld"]
@@ -82,7 +82,19 @@ def accepted(
     )
 
 
+CHECKER = "AnTT (main kernel, nat)"
+
+
 def prove(source: str, count: int):
+    return _check(source, count)
+
+
+def replay(source: str):
+    """Check exactly the goals present. Only generation knows the expected count."""
+    return _check(source, None)
+
+
+def _check(source: str, count: int | None):
     try:
         bridge, lib = engine()
     except (ImportError, OSError) as exc:
@@ -104,22 +116,41 @@ def prove(source: str, count: int):
             response = bridge.report(root / "Lib.antt", source)
         except RuntimeError as exc:
             return {"status": "unknown", "reason": str(exc)[:600]}
+    stats = {}
     try:
         report = json.loads(response)
+        if count is None:
+            count = len(report["declarations"])
+            stats = {
+                "declarations": count,
+                "holes": report["holes"]["goals"],
+                "declarations_with_holes": report["holes"]["declarations"],
+                "axioms": report["axioms"],
+                "kernel_checked": False,
+            }
         if accepted(report, count):
+            if stats:
+                stats["kernel_checked"] = True
             return {
+                **stats,
                 "status": "proven",
                 "obligations": count,
-                "checker": "AnTT (main kernel, nat)",
+                "checker": CHECKER,
                 "binding": "pyo3",
             }
         for i, row in enumerate(report["declarations"][:count]):
             if row["name"] == f"goal{i}" and row["errors"]:
                 return {
                     "status": "unknown",
+                    **stats,
                     "failed_goal": i,
                     "reason": row["errors"][0].get("finding", report["verdict"]),
                 }
+        fallback = report["verdict"]
+        if not count:
+            fallback = "No certificate goals"
+        elif fallback == "accepted":
+            fallback = "Certificate failed the fresh PyRattle goal and trust checks"
         message = next(
             (
                 e["finding"]
@@ -127,11 +158,11 @@ def prove(source: str, count: int):
                 for e in r["errors"]
                 if "finding" in e
             ),
-            report["verdict"],
+            fallback,
         )
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, AttributeError):
         message = "Malformed native AnTT report"
-    return {"status": "unknown", "reason": message}
+    return {**stats, "status": "unknown", "reason": message}
 
 
 def verify(

@@ -1,11 +1,17 @@
 ---
 name: pyrattle
-description: Write and review PyRattle contracts on Python functions, Pydantic models and Protocol clients. Use for pyrattle check or audit failures, WP coverage and contract-strength reviews.
+description: Write and review PyRattle contracts on Python functions, Pydantic models and Protocol clients. Use pyrattle doctor, demo, check, replay and audit to diagnose failures and assess proof coverage and contract strength.
 ---
 
 # PyRattle
 
 Start at the project root with an installed AnTT binding. In the source tree, [AGENTS.md](../../AGENTS.md) lists setup and acceptance commands.
+
+## First run
+
+1. Run `pyrattle doctor --strict --json`. Check `ready_for_verify`, the AnTT library path and both tool versions. Install optional Pydantic for modules that use it. The native probe checks a small proof.
+2. In a fresh directory run `pyrattle demo --out my-check` and `pyrattle check my-check/checkout.py --wp-only --no-cache --emit checkout.antt`. Use the printed command to remove commit in a temporary copy. Expect a failed WP obligation. Audit the original to see why dropping notify survives.
+3. Run `pyrattle replay checkout.antt --json`. Require `proven`, `kernel_checked: true`, zero holes and zero axioms. Compare the SHA-256 and declaration count with a trusted emission. Replay cannot establish which Python source generated the file.
 
 ## Verify the rule
 

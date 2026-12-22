@@ -27,6 +27,10 @@ uv run --no-sync python -m scripts.rattle_port.parity --check
 
 The [Python frontend](docs/python-semantics.md) and its translation to AnTT remain trusted. Independent source-expression and loop checks have narrower coverage. The [threat model](docs/threat-model.md) records the assumptions about Python, validation and external adapters.
 
+## 0.1.9 soundness hardening, partial Protocol semantics and adversarial suite
+
+`Protocol` methods now lower as partial `Option`-valued implementations (`pcall`) so an uncalled contradictory method can never poison client theorems, and every `Protocol` contract is checked for both precondition satisfiability and postcondition realizability (`∀ u. pre → ∃ r. post`) while listing its quantified hypotheses in `protocol_laws`. Direct `--wp-only` enforces presence on `int | None` payload reads in `@ensures` and guards `post.when`. `Protocol` calls and `with` contexts are rejected inside `try`/`except` blocks, while top-level `with` supports explicit `raise` rollback propagation. Pydantic `BaseModel` schemas require `ConfigDict(frozen=True)`, runtime `Adapter` guards caller collections against mutation, `Decimal` proofs report the `precision >= 18` assumption, and `pyrattle replay` reports `statement_checked` with an explicit `--regenerate` verification mode. [tests/test_adversarial_soundness.py](tests/test_adversarial_soundness.py) adds a small-scope CPython oracle, evil-adapter runtime tests, anti-vacuity checks and `--wp-only`/default mode-parity checks.
+
 ## 0.1.8 AnTT witnesses, differential WP fuzzing and wheel releases
 
 Failed WP obligations now decode abstract tactic counterexamples straight from AnTT `omega` and `grind` into Python parameter names and Layer 2 values (`Decimal`, `date`, `timedelta`, `Enum`, `Protocol` fields) even with `--z3 off`. [tests/test_differential_wp_fuzz.py](tests/test_differential_wp_fuzz.py) compares AnTT `normal_form` evaluation and WP verdicts against CPython across arithmetic, `Decimal`, collections and `try/except`. Release packaging adds multi-platform wheel builds and checksummed release artifacts.

@@ -66,7 +66,7 @@ Once a release tag is published on GitHub, run PyRattle without Rust or a checko
 
 ```sh
 uvx --python 3.14 \
-  --find-links https://github.com/vgmakeev/pyrattle/releases/expanded_assets/v0.1.8 \
+  --find-links https://github.com/vgmakeev/pyrattle/releases/expanded_assets/v0.1.9 \
   --from 'pyrattle-verify[verify]' --with pyrattle-antt \
   pyrattle demo --out my-check
 ```

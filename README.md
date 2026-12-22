@@ -15,7 +15,7 @@
 
 Unit tests check a handful of examples. Bounded checkers search tiny domains (such as `-3..3` or `len <= 3`). **PyRattle proves that your rules hold across all valid inputs** — arbitrary integers, fixed-scale `Decimal` amounts, calendar dates, arbitrary-length lists, loops, and protocol state transitions — for the critical 5% of a Python codebase where one bug costs money or corrupts state.
 
-- **Anthropic’s AnTT proof kernel, zero holes, zero added axioms** — standalone `.antt` certificates and SHA-256 receipts replayed with `--z3 off`, with no JVM and zero mandatory runtime dependencies.
+- **Anthropic’s AnTT proof kernel, zero holes, zero added axioms** — standalone `.antt` certificates and SHA-256 receipts replayed with `--z3 off` (with `--regenerate` for statement checks), no JVM, and zero mandatory runtime dependencies. `Protocol` method contracts are explicit quantified hypotheses checked for realizability and listed in `protocol_laws`.
 - **Readable counterexample witnesses straight from AnTT (`omega` / `grind`)** — decoded back into Python parameter names, `Decimal`s, dates and failed obligations even with `--z3 off`.
 - **Anti-cheating contract audits (`pyrattle audit`)** — catches weak specifications (written by humans or coding agents) that still pass when a price changes or a side-effect like `notify()` is deleted.
 - **Differential fuzzing against CPython** — [tests/test_differential_wp_fuzz.py](tests/test_differential_wp_fuzz.py) compares AnTT’s own `normal_form` evaluation and WP verdicts directly against CPython across arithmetic, `Decimal`, collections and `try`/`except`.
@@ -36,6 +36,7 @@ class Order(BaseModel):
     amount: Annotated[int, Field(gt=0)]
 
 class Receipt(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True)
     amount: int = Field(gt=0)
 
 class Port(Protocol):
@@ -103,7 +104,7 @@ Replay compares the exact bytes of the certificate, source and imported siblings
 With both wheels from the same build in `dist/`, run this from the checkout. Use the AnTT wheel for your platform. The command uses local artifacts and assumes no PyPI release.
 
 ```sh
-uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.8-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
+uvx --python 3.14 --from ./dist/pyrattle_verify-0.1.9-py3-none-any.whl --with ./dist/pyrattle_antt-*.whl --with ty --with ruff --with pydantic pyrattle check examples/framework_boundaries.py --wp-only --json --z3 off
 ```
 
 For a source checkout, install Git, a C linker, rustup and uv. The setup script fetches the pinned upstream sources, builds the PyO3 extension and installs the libraries under `.toolchain/`. Allow several GB of temporary build space.
@@ -145,7 +146,7 @@ For local iteration, `pyrattle check --cache --wp-only --json` reuses successful
 
 Review the selected files and `ir_unchecked`. An unsupported function must fail the strict gate. A successful proof can still satisfy a weak specification. Run `uv run pyrattle audit examples/pricing.py --json --z3 off` to see a changed price that the contract permits. This example intentionally exits with code 1. [How to read an audit](docs/contract-audit.md)
 
-## Supported Python, 0.1.0–0.1.8
+## Supported Python, 0.1.0–0.1.9
 
 The checker accepts a closed subset. The examples below show which operations compose in each fragment.
 

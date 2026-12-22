@@ -46,16 +46,19 @@ def copy(before: dict[int, int], after: dict[int, int], k: int) -> int:
     return after[k]
 """
 
-MODELS = """from pydantic import BaseModel, Field
+MODELS = """from pydantic import BaseModel, ConfigDict, Field
 from pyrattle_verify import verified, ensures, requires
 
 class Value(BaseModel):
+    model_config = ConfigDict(frozen=True)
     n: int = Field(ge=0)
 
 class Error(BaseModel):
+    model_config = ConfigDict(frozen=True)
     code: int = Field(gt=0)
 
 class Envelope(BaseModel):
+    model_config = ConfigDict(frozen=True)
     value: Value
 
 @verified
@@ -102,7 +105,8 @@ def test_replay_control_and_structures():
     ("source", "old", "new", "name"),
     [
         (CONTROL, "db.rollback()", "", "explicit_cleanup"),
-        (CONTROL, 'rollback="rollback"', 'rollback="commit"', "managed_cleanup"),
+        (CONTROL, "db.rollback()", "db.commit()", "explicit_cleanup"),
+        (CONTROL, 'rollback="rollback"', 'rollback="begin"', "managed_cleanup"),
         (RECORDS, "return Err(1)", "return Err(0)", "classify"),
         (
             RECORDS,
@@ -173,11 +177,15 @@ def test_runtime_protocol_and_variants(monkeypatch, mode):
     monkeypatch.setenv("PYRATTLE_VERIFY_ON_IMPORT", mode)
     api = runpy.run_path(str(EX / "exceptions_context.py"))
     db = Session()
-    for name in ("explicit_cleanup", "managed_cleanup"):
-        assert api[name](db, -1) == 0
-        assert db.events[-2:] == ["enter", "rollback"] and db.tx_open == 0
-        assert api[name](db, 8) == 1
-        assert db.events[-2:] == ["enter", "commit"] and db.tx_open == 0
+    assert api["explicit_cleanup"](db, -1) == 0
+    assert db.events[-2:] == ["enter", "rollback"] and db.tx_open == 0
+    assert api["explicit_cleanup"](db, 8) == 1
+    assert db.events[-2:] == ["enter", "commit"] and db.tx_open == 0
+    with pytest.raises(api["Cancelled"]):
+        api["managed_cleanup"](db, -1)
+    assert db.events[-2:] == ["enter", "rollback"] and db.tx_open == 0
+    assert api["managed_cleanup"](db, 8) == 1
+    assert db.events[-2:] == ["enter", "commit"] and db.tx_open == 0
     assert api["commit_on_return"](db) == 1 and db.tx_open == 0 and db.committed == 3
     db.suppress = True
     with pytest.raises(ContractError, match="suppress"):

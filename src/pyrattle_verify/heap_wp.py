@@ -391,6 +391,7 @@ def renderer(env, snapshots, option, names, bounds):
             case ir.Presence(owner, None) if owner.name == option:
                 return f"({names['present']} {env[owner.name]})"
             case ir.Read(name) if name == option:
+                bounds.append(f"({names['present']} {env[name]} ≡ of_nat 1)")
                 return f"({names['value']} {env[name]})"
             case ir.Arithmetic(left, op, right):
                 if op in SCALARS.values():
@@ -531,17 +532,39 @@ abbrev {label} : {sig} → {names["heap"]} → {names["code"]} {result}
                         pass
     summary = Summary(layout, label, pre, [])
     frames = () if fn.info.disjoint or fn.info.composed else frames
+    variants = [
+        ("none", f"(some z{i})")
+        if kind in ("int | None", "dict[str, int]")
+        else (inputs[i],)
+        for i, (_, _, kind) in enumerate(fields)
+    ]
     for post in (*fn.ensures, *frame_contract(fn, frames, prefix)):
         if post.guarded or post.exact:
             raise OutsideFragment
         premises = pre.copy()
         for c in post.when:
-            premises.append(contract(c, env, initial, option, names, premises))
+            guard_bounds: list[str] = []
+            fact = contract(c, env, initial, option, names, guard_bounds)
+            for check in dict.fromkeys(guard_bounds):
+                guard_goal = f"goal{first + len(blocks)}"
+                hyp = "".join(f"{p} → " for p in premises)
+                bind_names = " ".join(f"h{i}" for i in range(len(premises)))
+                guard_decl = (
+                    f"-- Guard safety for {fn.name}\n{guard_goal} : {sig} → {hyp}{check}"
+                )
+                for scope in product(*variants):
+                    actual = " ".join(scope)
+                    guard_decl += f"\n{guard_goal} {actual} {bind_names} = {_BOUNDS}"
+                blocks.append(guard_decl)
+            premises.append(fact)
         if post.skip_if:
             if post.skip_if.op is not ast.Eq:
                 raise OutsideFragment
             guard = replace(post.skip_if, op=ast.NotEq)
-            premises.append(contract(guard, env, entry, option, names, premises))
+            skip_bounds: list[str] = []
+            premises.append(contract(guard, env, entry, option, names, skip_bounds))
+            if skip_bounds:
+                raise OutsideFragment
         bounds = []
         claims = [
             contract(c, env | {"result": "out.0"}, snapshots, option, names, bounds)
@@ -586,12 +609,6 @@ abbrev {label} : {sig} → {names["heap"]} → {names["code"]} {result}
         binders = " ".join(f"h{i}" for i in range(len(premises)))
         statement = f"""-- Heap WP for {fn.name}
 {theorem} : {sig} → {hypotheses}{prop} {args} ({names["run"]} ({label} {args} {layout.start(inputs)}))"""
-        variants = [
-            ("none", f"(some z{i})")
-            if kind in ("int | None", "dict[str, int]")
-            else (inputs[i],)
-            for i, (_, _, kind) in enumerate(fields)
-        ]
         for scope in product(*variants):
             actual = " ".join(scope)
             start = layout.start(scope)

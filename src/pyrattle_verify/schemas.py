@@ -268,6 +268,8 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
             reject(node, "expected direct BaseModel subclass or frozen dataclass")
     methods: set[str] = set()
     configured = False
+    base_model = not fields.frozen
+    model_frozen = fields.frozen
     for stmt in node.body:
         match stmt:
             case ast.Assign(
@@ -287,6 +289,8 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
                         or opt.value.value is not True
                     ):
                         reject(stmt, "unsupported model_config entry")
+                    if opt.arg == "frozen":
+                        model_frozen = True
                 configured = True
             case ast.FunctionDef() if (
                 stmt.name not in fields
@@ -311,6 +315,8 @@ def _model(node: ast.ClassDef, imported: set[str]) -> Model:
                     stmt,
                     "expected required fields or guarded after validators",
                 )
+    if base_model and not model_frozen:
+        reject(node, "expected BaseModel with model_config = ConfigDict(frozen=True)")
     if not fields:
         reject(node, "empty schema")
     for guard in fields.guards:

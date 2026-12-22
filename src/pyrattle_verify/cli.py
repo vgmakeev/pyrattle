@@ -460,6 +460,11 @@ def main(argv=None):
     replay.add_argument(
         "--source", type=Path, help="Require this source and its sibling files to match"
     )
+    replay.add_argument(
+        "--regenerate",
+        action="store_true",
+        help="Re-emit the certificate from source and verify statement equality",
+    )
     replay.add_argument("--json", action="store_true")
     demo = commands.add_parser(
         "demo", help="Create a checkout example and runtime test"
@@ -484,11 +489,13 @@ def main(argv=None):
             report = environment()
             code = 2 if args.strict and not report["ready_for_verify"] else 0
         else:
-            if not args.manifest and (not args.file or args.source):
+            if not args.manifest and (not args.file or args.source or args.regenerate):
                 parser.error(
-                    "replay requires an artifact or --manifest. --source requires --manifest"
+                    "replay requires an artifact or --manifest. --source and --regenerate require --manifest"
                 )
-            report = artifact(args.file, args.manifest, args.source)
+            report = artifact(
+                args.file, args.manifest, args.source, regenerate=args.regenerate
+            )
             code = exit_code(report)
         if args.json:
             print(json.dumps({"schema_version": 1, **report}, ensure_ascii=False))

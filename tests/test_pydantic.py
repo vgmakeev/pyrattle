@@ -146,10 +146,11 @@ def test_predicate_checked_with_actual_model_type(tmp_path, capsys):
 
 
 SCALAR = """from typing import Annotated
-from pydantic import BaseModel, Field, validate_call
+from pydantic import BaseModel, ConfigDict, Field, validate_call
 from pyrattle_verify import ensures
 
 class Count(BaseModel):
+    model_config = ConfigDict(frozen=True)
     amount: Annotated[int, Field(gt=0, le=50)]
 
 @validate_call

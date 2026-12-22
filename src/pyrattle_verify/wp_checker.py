@@ -147,7 +147,8 @@ _OPS = """
   pop : {{R : Type 0}} → {heap} → ℕ → (ℤ → {heap} → {code} R) → {code} R
   load : {{R : Type 0}} → {heap} → ℕ → Bool → ℕ → (ℤ → {code} R) → {code} R
   store : {{R : Type 0}} → {heap} → ℕ → Bool → ℕ → ℤ → ({heap} → {code} R) → {code} R
-  optional : {{R : Type 0}} → Option ℤ → {code} R → (ℤ → {code} R) → {code} R"""
+  optional : {{R : Type 0}} → Option ℤ → {code} R → (ℤ → {code} R) → {code} R
+  pcall : {{R : Type 0}} → (A : Type 0) → Option A → Type 0 → (A → Type 0) → {code} R → (A → {code} R) → {code} R"""
 
 _EVAL_OPS = """
 {run} (alias a k) = {run} (k a)
@@ -160,7 +161,9 @@ _EVAL_OPS = """
 {run} (load s a b i k) = {run} (k (get_or (s a) ({index} (length (s a)) b i) (of_nat 0)))
 {run} (store s a b i x k) = {run} (k ({put} s a (set (s a) ({index} (length (s a)) b i) x)))
 {run} (optional none t f) = {run} t
-{run} (optional (some x) t f) = {run} (f x)"""
+{run} (optional (some x) t f) = {run} (f x)
+{run} (pcall A none pre post fail k) = {run} fail
+{run} (pcall A (some x) pre post fail k) = {run} (k x)"""
 
 _WP_OPS = """
 {wp} (alias a k) p = {wp} (k a) p
@@ -182,7 +185,9 @@ _WP_OPS = """
      get_or (set (s a) ({index} (length (s a)) b i) x) j (of_nat 0) ≡ get_or (s a) j (of_nat 0)) →
    {wp} (k ({put} s a (set (s a) ({index} (length (s a)) b i) x))) p)
 {wp} (optional none t f) p = {wp} t p
-{wp} (optional (some x) t f) p = {wp} (f x) p"""
+{wp} (optional (some x) t f) p = {wp} (f x) p
+{wp} (pcall A v pre post fail k) p =
+  pre × (pre → (x : A) → v ≡ some x → post x) × (v ≡ none → {wp} fail p) × ((x : A) → post x → {wp} (k x) p)"""
 
 _SOUND_OPS = """
 {sound} (alias a k) p h = {sound} (k a) p h
@@ -204,7 +209,9 @@ _SOUND_OPS = """
          (get_or-set_same (s a) ({index} (length (s a)) b i) x (of_nat 0) ({in_range} (length (s a)) b i h.0))
          (λ j. get_or-set-ne (s a) ({index} (length (s a)) b i) j x (of_nat 0)))
 {sound} (optional none t f) p h = {sound} t p h
-{sound} (optional (some x) t f) p h = {sound} (f x) p h"""
+{sound} (optional (some x) t f) p h = {sound} (f x) p h
+{sound} (pcall A none pre post fail k) p h = {sound} fail p (h.2 refl)
+{sound} (pcall A (some x) pre post fail k) p h = {sound} (k x) p (h.3 x (h.1 h.0 x refl))"""
 
 
 _LAWS = """-- Same address, distinct addresses, and append through an alias

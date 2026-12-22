@@ -79,8 +79,10 @@ def declarations(fn, names, first, targets):
                 fields.items(), project("out", len(fields)), strict=True
             )
         }
+    inner_result = result
     if port:
-        result = conjunction([result, *["ℤ"] * len(port.fields)])
+        inner_result = conjunction([result, *["ℤ"] * len(port.fields)])
+        result = f"(Option {inner_result})"
         out = {k: v.replace("out", "out.0") for k, v in out.items()}
         out.update({"old_" + k: scope[k] for k in port.fields})
         out.update({k: f"out.{i + 1}" for i, k in enumerate(port.fields)})
@@ -260,6 +262,8 @@ def declarations(fn, names, first, targets):
                     i,
                     names,
                 )
+            case ir.Abort() if port:
+                return Program("(done none)", "refl")
             case ir.Return(value) if not fields:
                 return Program(finish(integer(value, env)), leaf)
             case ir.Assign(key, value):
@@ -285,7 +289,9 @@ def declarations(fn, names, first, targets):
     label, prop, theorem = (f"goal{first + i}" for i in range(3))
     from .wp_calls import Direct
 
-    targets[fn.name] = Direct(fn, label, prop, theorem, pre, result)
+    targets[fn.name] = Direct(
+        fn, label, prop, theorem, pre, result, inner_result=inner_result
+    )
     predicate = conjunction(post) if post else "(true ≡ true)"
     hypotheses = "".join(f"{c} → " for c in pre)
     binders = " ".join(f"h{i}" for i in range(len(pre)))
@@ -315,11 +321,18 @@ def declarations(fn, names, first, targets):
         statement += f"""
 {theorem} {actual} {binders} =
   {names["sound"]} ({label} {actual}) ({prop} {actual}) ({proof})"""
+    prop_def = (
+        f"""abbrev {prop} : {sig} → {result} → Type 0
+{prop} {args} none = (true ≡ true)
+{prop} {args} (some out) = {predicate}"""
+        if port
+        else f"""abbrev {prop} : {sig} → {result} → Type 0
+{prop} {args} out = {predicate}"""
+    )
     return [
         f"""-- Checked model program for {fn.name}
 abbrev {label} : {sig} → {names["code"]} {result}
 {label} {args} = {program.term}""",
-        f"""abbrev {prop} : {sig} → {result} → Type 0
-{prop} {args} out = {predicate}""",
+        prop_def,
         statement,
     ]

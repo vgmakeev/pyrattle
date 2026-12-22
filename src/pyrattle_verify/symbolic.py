@@ -812,6 +812,8 @@ def execute(fn: Function, earlier: dict[str, Function], derive):
                     return
                 case ir.Loop():
                     env, facts = loop(stmt, env, facts)
+                case ir.Abort():
+                    return
                 case ir.ReturnBool():
                     finish(
                         stmt.lineno,

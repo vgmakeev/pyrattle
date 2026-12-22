@@ -608,10 +608,10 @@ def test_proven_try_except_protocol_cleanup_matches_cpython(
                 f"    try:\n"
                 f"        if amount <= {threshold}:\n"
                 f'            raise Abort("below threshold")\n'
-                f"        db.commit()\n"
                 f"    except Abort:\n"
                 f"        db.rollback()\n"
                 f"        return 0\n"
+                f"    db.commit()\n"
                 f"    return 1\n"
             )
         else:
@@ -620,12 +620,9 @@ def test_proven_try_except_protocol_cleanup_matches_cpython(
                 f"@requires(lambda db: db.tx_open == 0)\n"
                 f"@ensures(lambda db, old_db, result: db.tx_open == 0 and db.committed == old_db.committed + result)\n"
                 f"def {name}(db: Tx, amount: int) -> int:\n"
-                f"    try:\n"
-                f"        with db.transaction():\n"
-                f"            if amount <= {threshold}:\n"
-                f'                raise Abort("below threshold")\n'
-                f"    except Abort:\n"
-                f"        return 0\n"
+                f"    with db.transaction():\n"
+                f"        if amount <= {threshold}:\n"
+                f'            raise Abort("below threshold")\n'
                 f"    return 1\n"
             )
 
@@ -663,15 +660,21 @@ def test_proven_try_except_protocol_cleanup_matches_cpython(
             else:
                 self.commit()
 
-    for name, threshold in thresholds:
+    for idx, (name, threshold) in enumerate(thresholds):
         fn = getattr(mod, name)
         for amount in (threshold - 5, threshold, threshold + 1, threshold + 10):
             db = LiveTx(committed=3)
-            out = fn(db, amount)
-            expected = 0 if amount <= threshold else 1
-            assert out == expected
-            assert db.tx_open == 0
-            assert db.committed == 3 + expected
+            if idx % 2 == 1 and amount <= threshold:
+                with pytest.raises(mod.Abort):
+                    fn(db, amount)
+                assert db.tx_open == 0
+                assert db.committed == 3
+            else:
+                out = fn(db, amount)
+                expected = 0 if amount <= threshold else 1
+                assert out == expected
+                assert db.tx_open == 0
+                assert db.committed == 3 + expected
 
     # Dropping rollback must fail in both CPython (runtime @ensures) and AnTT.
     broken_tx = source.replace("        db.rollback()\n", "", 1)
@@ -922,7 +925,8 @@ def _build_negative_soundness_corpus(
     )
     cases.append(("bad_set_swapped", [({1}, 1)]))
 
-    # 8. Optional None branch mismatch, StrEnum wrong transition, str/bytes length off-by-one
+    # 8. Optional None branch mismatch, unguarded optional payload reads in ensures,
+    #    StrEnum wrong transition, str/bytes length off-by-one
     lines.append(
         "@verified\n"
         "@ensures(lambda x, result: x is not None or result == 0)\n"
@@ -933,6 +937,27 @@ def _build_negative_soundness_corpus(
         "    return x\n"
     )
     cases.append(("bad_optional_none", [(None,), (5,)]))
+
+    lines.append(
+        "@verified\n"
+        "@requires(lambda requested: requested >= 0)\n"
+        "@ensures(lambda total, result: result == 0 or total == 0)\n"
+        "def bad_optional_unguarded_eq(total: int | None, requested: int) -> int:\n"
+        "    if total is None:\n"
+        "        return requested\n"
+        "    return 0\n"
+    )
+    cases.append(("bad_optional_unguarded_eq", [(None, 5), (0, 5)]))
+
+    lines.append(
+        "@verified\n"
+        "@ensures(lambda x, result: result <= 0 or x == 0)\n"
+        "def bad_optional_unguarded_le(x: int | None) -> int:\n"
+        "    if x is not None:\n"
+        "        return 0\n"
+        "    return 5\n"
+    )
+    cases.append(("bad_optional_unguarded_le", [(None,), (3,)]))
 
     lines.append(
         "@verified\n"

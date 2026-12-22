@@ -107,7 +107,11 @@ def show_environment(report: dict[str, Any]) -> None:
 
 
 def artifact(
-    path: Path | None, manifest: Path | None = None, source: Path | None = None
+    path: Path | None,
+    manifest: Path | None = None,
+    source: Path | None = None,
+    *,
+    regenerate: bool = False,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "status": "unknown",
@@ -121,11 +125,15 @@ def artifact(
     }
     try:
         receipt = None
+        source_path: Path | None = None
         if manifest is not None:
             from .receipts import locate, read
 
             receipt, checked = read(manifest, source)
             report["source_checked"] = checked
+            report["source_bytes_checked"] = checked
+            report["statement_checked"] = False
+            source_path = source or locate(manifest, receipt["source"])
             path = path or locate(manifest, receipt["artifact"])
         if path is None:
             raise ValueError("Missing certificate")
@@ -133,6 +141,35 @@ def artifact(
         report["sha256"] = hashlib.sha256(data).hexdigest()
         if receipt and report["sha256"] != receipt["artifact_sha256"]:
             raise ValueError("Artifact SHA-256 mismatch")
+        if regenerate:
+            if receipt is None or source_path is None or not source_path.exists():
+                raise ValueError(
+                    "--regenerate requires --manifest and an existing source file"
+                )
+            from tempfile import TemporaryDirectory
+
+            from .cli import check
+
+            with TemporaryDirectory(prefix="pyrattle-regen-") as folder:
+                re_emitted = Path(folder) / "regen.antt"
+                regen = check(
+                    source_path,
+                    "off",
+                    re_emitted,
+                    cache=False,
+                    wp_only=(receipt["mode"] == "wp"),
+                    require_ir=True,
+                )
+                if regen["status"] != "proven" or not re_emitted.exists():
+                    raise ValueError(
+                        "Regenerating certificate from source failed: "
+                        + str(regen.get("reason", regen["status"]))
+                    )
+                if re_emitted.read_bytes() != data:
+                    raise ValueError(
+                        "Regenerated certificate does not match artifact (statement mismatch)"
+                    )
+            report["statement_checked"] = True
         result = replay(data.decode("utf-8"))
         if (
             receipt

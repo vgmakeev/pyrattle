@@ -18,10 +18,11 @@ from pyrattle_verify.symbolic import analyze
 EX = Path(__file__).resolve().parents[1] / "examples"
 BINARY = (EX / "binary_receipts.py").read_text()
 ROWS = (EX / "record_lists.py").read_text()
-INDEXED = """from pydantic import BaseModel, Field
+INDEXED = """from pydantic import BaseModel, ConfigDict, Field
 from pyrattle_verify import requires,ensures,verified
 
 class Row(BaseModel):
+    model_config = ConfigDict(frozen=True)
     price: int = Field(ge=0)
     qty: int = Field(gt=0)
 

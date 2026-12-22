@@ -34,7 +34,7 @@ claim about generated machine code.
 
 The suite independently encodes 44 return expressions from Python syntax, up from 17. AnTT checks definitional equality for these results, including typed field projections, integer division and binary predicates. Source selection, the interpretation of contracts and the correspondence of the two encodings to CPython remain trusted. The row model assumes exact schema instances in an ordinary list and no concurrent writes. The bytes projection models equality and literal headers only.
 
-A [proof receipt](ir-rules.md#proof-receipts) is an unsigned build record. Keep its provenance separate from the artifact. Replay hashes the same bytes it checks and validates the declaration count. It does not regenerate IR, rerun the frontend or authenticate the coverage claims. Check `source_checked` and supply `--source` to require the exact source and direct sibling set. Without source, a successful replay covers the certificate alone.
+A [proof receipt](ir-rules.md#proof-receipts) is an unsigned build record. Keep its provenance separate from the artifact. Replay hashes the same bytes it checks and validates the declaration count. By default it does not regenerate IR, rerun the frontend or authenticate the coverage claims (`statement_checked: false`). Check `source_bytes_checked` (`source_checked`) and supply `--source` to require the exact source and direct sibling set, or pass `--regenerate` to re-emit the certificate from the source and verify statement equality (`statement_checked: true`). Without source, a successful replay covers the certificate alone.
 
 ## Optional runtime dependency
 
@@ -65,7 +65,7 @@ The [guard parser](../src/pyrattle_verify/optional_imports.py) permits only name
 
 PyRattle checks the import branch. Internal ty sees that branch with original line numbers, Ruff scans the original file, and receipts and cache keys cover the entire source including the fallback. Check the original file with standalone ty as well. The kernel does not verify the fallback.
 
-**If the import fails, no runtime predicates, type guards, adapter checks or import-time proofs run.** Import errors inside a broken installation can also activate the fallback. Verify the shipped revision in CI and independently enforce the theorem's input, alias and adapter assumptions. Ordinary Python still evaluates decorator arguments and arguments to no-op markers. With the package installed, `PYRATTLE_VERIFY_ON_IMPORT=0` skips import verification but retains call-time checks.
+**If the import fails, no runtime predicates, type guards, adapter checks, Decimal context guards or import-time proofs run.** Import errors inside a broken installation can also activate the fallback. Verify the shipped revision in CI and independently enforce the theorem's input, alias, adapter, and exact `Decimal` context (`prec >= 18`, no silent rounding) assumptions. Ordinary Python still evaluates decorator arguments and arguments to no-op markers. With the package installed, `PYRATTLE_VERIFY_ON_IMPORT=0` skips import verification but retains call-time checks.
 
 ## Runtime boundary
 
@@ -129,7 +129,9 @@ bypass this disk cache. The certificate gate replays fresh proofs.
 ## Protocol adapters
 
 A [Protocol client](ir-rules.md#protocol-clients) proves a conditional
-statement. The adapter must satisfy every method contract on normal return.
+statement. The adapter must satisfy every method contract on normal return
+and must not hold aliases to or mutate caller collections (`list`, `dict`, `set`)
+or records (an explicit frame assumption).
 Those contracts are explicit quantified hypotheses of the AnTT theorem.
 A clean kernel report rules out undeclared axioms and holes. It does not
 establish that any particular implementation satisfies the hypotheses,

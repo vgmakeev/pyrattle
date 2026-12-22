@@ -321,6 +321,10 @@ def _verify(functions, emit, solver, assemble, require_ir, wp_only):
             for goal in fn.goals:
                 if (issue := violation(fn, goal, solver)) is not None:
                     return issue
+    from .protocol_wp import check_realizability
+
+    if (issue := check_realizability(functions, solver)) is not None:
+        return issue
     report = prove(combined, count)
     if artifact_hash:
         report["artifact_sha256"] = artifact_hash
@@ -499,8 +503,23 @@ def check_source(
         if key in fn.info.ports
     }
     if ports:
+        from .protocol_wp import describe_laws
+
         report["protocols"] = sorted(ports)
+        report["protocol_laws"] = describe_laws(functions)
         report.setdefault("assumptions", []).append(
-            "Protocol methods satisfy declared contracts on normal return. External side effects are trusted."
+            "Protocol methods satisfy declared contracts on normal return, do not mutate caller collections or records, and external side effects are trusted."
+        )
+    if any(
+        (fn.info.boundary and fn.info.boundary.uses_decimal)
+        or any(
+            m.boundary.uses_decimal
+            for model in fn.info.ports.values()
+            for m in model.methods.values()
+        )
+        for fn in functions
+    ):
+        report.setdefault("assumptions", []).append(
+            "Decimal operations run in an exact context with precision >= 18 (enforced under @verified; must be ensured manually in CI-only mode)"
         )
     return diagnose(report, tree), functions

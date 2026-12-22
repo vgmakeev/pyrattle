@@ -195,6 +195,11 @@ class ReturnBool:
     lineno: int
 
 
+@dataclass(frozen=True)
+class Abort:
+    lineno: int
+
+
 type Block = tuple[
     Assign
     | Store
@@ -205,7 +210,8 @@ type Block = tuple[
     | Loop
     | Return
     | ReturnBool
-    | Construct,
+    | Construct
+    | Abort,
     ...,
 ]
 

@@ -734,6 +734,10 @@ class Lower:
                     ) as test
                 ):
                     stmt.value = self.condition(test)
+                case ast.Return(
+                    value=ast.Call(func=ast.Name(id="$abort"), args=[], keywords=[])
+                ):
+                    pass
                 case ast.Return(value=ast.expr() as v):
                     stmt.value = self.expect(v, self.slots.get("result"))
                 case ast.Assign(targets=[ast.Name(id=key)], value=v):

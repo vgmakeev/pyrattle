@@ -49,10 +49,11 @@ def inc(items: list[int], n: int) -> int:
 """
 
 MIXED = """from typing import Protocol, Annotated
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pyrattle_verify import requires, ensures, verified
 
 class Tag(BaseModel):
+    model_config = ConfigDict(frozen=True)
     code: Annotated[str, Field(min_length=1)]
 
 class Port(Protocol):

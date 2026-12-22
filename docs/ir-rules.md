@@ -445,18 +445,27 @@ the method precondition for arguments and its guarantees for results. State
 domains apply before and after every method call. See [mixed signatures](../examples/protocol_models.py)
 and the [boundary and mutation tests](../tests/test_protocol_models.py).
 
-The [encoder](../src/pyrattle_verify/protocol_wp.py) binds one implementation
-parameter per method and one hypothesis that the method preserves its contract
-for all admissible arguments and entry states. The client theorem is conditional
-on these hypotheses. The `call` constructor checks the actual precondition,
-uses the method law at those arguments, and proves the continuation for
-every result and new state satisfying the declared postconditions. Unmentioned
-fields have no preservation guarantee. References to `old_self` use the state
-before that call. References to `old_port` in client postconditions use the
-entry state of the client.
+The [encoder](../src/pyrattle_verify/protocol_wp.py) binds one partial implementation
+parameter per method (`Option typ`) and one hypothesis that whenever the method
+returns normally (`method u ≡ some r`), it preserves its contract for all
+admissible arguments and entry states. Because `λ _. none` satisfies every
+method law, an uncalled contradictory method cannot make the client theorem
+vacuous. In addition, the checker verifies contract realizability
+(`∃ u. pre(u)` and `∀ u. pre(u) → ∃ r. post(u, r)`) before accepting a module
+and lists each quantified method law in `protocol_laws`. The `pcall` constructor
+checks the actual precondition, uses the method law at those arguments, routes
+the `none` (non-returning) case to `done none`, and proves the continuation for
+every result and new state satisfying the declared postconditions. Protocol
+calls and `with` contexts are rejected inside `try`/`except` blocks whose
+handlers could catch an adapter exception; an explicit `raise` inside a
+top-level `with` executes the `rollback` hook and exits via `Abort` (`done none`).
+Unmentioned fields have no preservation guarantee. References to `old_self` use
+the state before that call. References to `old_port` in client postconditions
+use the entry state of the client.
 
-The optional tag controls the branch. Reading the integer payload requires
-a proof of presence. The [tests](../tests/test_framework_boundaries_wp.py)
+The optional tag controls the branch. Reading the integer payload in either the
+body or a contract requires a proof of presence (including under `--wp-only`).
+The [tests](../tests/test_framework_boundaries_wp.py)
 remove the guard and independently check rejection by ty and the kernel.
 They also change the call order, weaken method guarantees, break the state
 machine and modify imported implementations.

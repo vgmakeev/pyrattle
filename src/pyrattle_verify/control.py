@@ -9,6 +9,7 @@ from .schemas import reject
 def contexts(tree):
     errors = {}
     managers = {}
+    protocols: set[str] = set()
     for node in tree.body[:]:
         if not isinstance(node, ast.ClassDef) or len(node.bases) != 1:
             continue
@@ -27,6 +28,7 @@ def contexts(tree):
             tree.body.remove(node)
         if base != "Protocol":
             continue
+        protocols.add(node.name)
         for method in node.body[:]:
             if not isinstance(method, ast.FunctionDef):
                 continue
@@ -86,6 +88,15 @@ def contexts(tree):
                 and part.name in errors
             ):
                 raise ValueError("shadowed exception or context binding")
+    port_helpers = {
+        fn.name
+        for fn in tree.body
+        if isinstance(fn, ast.FunctionDef)
+        and any(
+            arg.annotation and ast.unparse(arg.annotation) in protocols
+            for arg in fn.args.args
+        )
+    }
     for fn in tree.body:
         if isinstance(fn, ast.FunctionDef) and any(
             isinstance(x, (ast.Try, ast.Raise, ast.With)) for x in ast.walk(fn)
@@ -95,7 +106,14 @@ def contexts(tree):
                 for arg in fn.args.args
                 if arg.annotation
             }
-            fn.body = Flow(errors, ports).lower(fn.body, [], {}, [])
+            port_params = {
+                arg.arg
+                for arg in fn.args.args
+                if arg.annotation and ast.unparse(arg.annotation) in protocols
+            }
+            fn.body = Flow(errors, ports, port_params, port_helpers).lower(
+                fn.body, [], {}, []
+            )
     ast.fix_missing_locations(tree)
     return managers
 
@@ -118,12 +136,29 @@ def attach(managers, models):
 class Flow:
     """Thread normal, return and exceptional continuations through a bounded AST."""
 
-    def __init__(self, errors, ports):
+    def __init__(self, errors, ports, port_params=(), port_helpers=()):
         self.errors = errors
         self.ports = ports
+        self.port_params = set(port_params)
+        self.port_helpers = set(port_helpers)
         self.budget = 512
 
-    def lower(self, body, normal, handlers, cleanup):
+    def _has_port_call(self, node: ast.AST) -> bool:
+        for part in ast.walk(node):
+            if not isinstance(part, ast.Call):
+                continue
+            match part.func:
+                case ast.Attribute(value=ast.Name(id=owner)) if (
+                    owner in self.port_params
+                ):
+                    return True
+                case ast.Name(id=name) if name in self.port_helpers:
+                    return True
+                case _:
+                    pass
+        return False
+
+    def lower(self, body, normal, handlers, cleanup, abort_cleanup=()):
         if not body:
             return deepcopy(normal)
         self.budget -= 1
@@ -132,7 +167,7 @@ class Flow:
             reject(stmt, "exception expansion exceeds budget")
 
         def after():
-            return self.lower(tail, normal, handlers, cleanup)
+            return self.lower(tail, normal, handlers, cleanup, abort_cleanup)
 
         def route(tag, success, failure):
             test = ast.Call(ast.Name("$route", ast.Load()), [ast.Constant(tag)], [])
@@ -144,13 +179,22 @@ class Flow:
 
         match stmt:
             case ast.If():
+                if handlers and self._has_port_call(stmt.test):
+                    reject(
+                        stmt,
+                        "Protocol call inside try/except may raise into the handler; move adapter calls outside try",
+                    )
                 rest = after()
                 return [
                     ast.copy_location(
                         ast.If(
                             stmt.test,
-                            self.lower(stmt.body, rest, handlers, cleanup),
-                            self.lower(stmt.orelse, rest, handlers, cleanup),
+                            self.lower(
+                                stmt.body, rest, handlers, cleanup, abort_cleanup
+                            ),
+                            self.lower(
+                                stmt.orelse, rest, handlers, cleanup, abort_cleanup
+                            ),
                         ),
                         stmt,
                     )
@@ -163,9 +207,15 @@ class Flow:
                 ),
                 cause=None,
             ) if key in self.errors:
-                if key not in handlers:
-                    reject(stmt, "unhandled explicit exception")
-                return route(self.errors[key], [], handlers[key])
+                if key in handlers:
+                    return route(self.errors[key], [], handlers[key])
+                if abort_cleanup:
+                    abort_stmt = ast.copy_location(
+                        ast.Return(ast.Call(ast.Name("$abort", ast.Load()), [], [])),
+                        stmt,
+                    )
+                    return route(self.errors[key], [], [*abort_cleanup, abort_stmt])
+                reject(stmt, "unhandled explicit exception")
             case ast.Try(finalbody=[]):
                 rest = after()
                 local = handlers.copy()
@@ -179,9 +229,15 @@ class Flow:
                     ):
                         reject(stmt, "expected distinct typed exception handlers")
                     seen.add(arm.type.id)
-                    local[arm.type.id] = self.lower(arm.body, rest, handlers, cleanup)
-                success = self.lower(stmt.orelse, rest, handlers, cleanup)
-                return self.lower(stmt.body, route(0, success, []), local, cleanup)
+                    local[arm.type.id] = self.lower(
+                        arm.body, rest, handlers, cleanup, abort_cleanup
+                    )
+                success = self.lower(
+                    stmt.orelse, rest, handlers, cleanup, abort_cleanup
+                )
+                return self.lower(
+                    stmt.body, route(0, success, []), local, cleanup, abort_cleanup
+                )
             case ast.With(
                 items=[
                     ast.withitem(
@@ -197,6 +253,11 @@ class Flow:
                 actions = self.ports.get(owner, {}).get(key)
                 if not actions:
                     reject(stmt, "use a declared Protocol context")
+                if handlers:
+                    reject(
+                        stmt,
+                        "Protocol context inside try/except may raise into the handler; place with outside try",
+                    )
 
                 def hook(event):
                     method = ast.Attribute(
@@ -207,11 +268,19 @@ class Flow:
                 commit = hook("commit")
                 success = route(0, [commit, *after()], [])
                 local = {k: [hook("rollback"), *v] for k, v in handlers.items()}
+                local_abort = [hook("rollback"), *abort_cleanup]
                 return [
                     hook("enter"),
-                    *self.lower(stmt.body, success, local, [commit, *cleanup]),
+                    *self.lower(
+                        stmt.body, success, local, [commit, *cleanup], local_abort
+                    ),
                 ]
             case ast.Return(value=ast.expr() as value):
+                if handlers and self._has_port_call(stmt):
+                    reject(
+                        stmt,
+                        "Protocol call inside try/except may raise into the handler; move adapter calls outside try",
+                    )
                 if not cleanup:
                     return [stmt]
                 temp = f"$return{self.budget}"
@@ -222,6 +291,11 @@ class Flow:
                     *route(0, [*cleanup, ast.copy_location(end, stmt)], []),
                 ]
             case ast.Assign() | ast.Expr() | ast.Assert():
+                if handlers and self._has_port_call(stmt):
+                    reject(
+                        stmt,
+                        "Protocol call inside try/except may raise into the handler; move adapter calls outside try",
+                    )
                 return [stmt, *after()]
             case ast.Pass():
                 return after()

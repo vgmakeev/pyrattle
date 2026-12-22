@@ -194,10 +194,11 @@ def parse(node: ast.ClassDef, imported: set[str], models, boundaries) -> Model:
 class Adapter:
     """Keep concrete objects for Python and project only for contract evaluation."""
 
-    def __init__(self, target, model: Model, namespace):
+    def __init__(self, target, model: Model, namespace, *, watched=()):
         self._target = target
         self._model = model
         self._namespace = namespace
+        self._watched = watched
         self._snapshot()
         if any(
             not callable(getattr(target, key, None))
@@ -285,7 +286,15 @@ class Adapter:
                     args_env.update(project(key, value))
                 before = state()
                 check(method.pre, args_env | before)
+            watched_before = [
+                (arg_name, obj, obj.copy()) for arg_name, obj in self._watched
+            ]
             value = action(*args)
+            for arg_name, obj, snap in watched_before:
+                if obj != snap:
+                    raise ContractError(
+                        f"Protocol method {name} mutated caller argument {arg_name}"
+                    )
             with method.boundary.context():
                 if method.result == "None" or (
                     method.result == "int | None" and value is None

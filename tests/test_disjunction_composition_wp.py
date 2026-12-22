@@ -132,7 +132,7 @@ RECORDS = (
     IMPORTS
     + """
 from dataclasses import dataclass
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,ConfigDict,Field
 from enum import StrEnum
 class Status(StrEnum):
     NEW="new"
@@ -143,6 +143,7 @@ class Request:
     n:int
 
 class Receipt(BaseModel):
+    model_config=ConfigDict(frozen=True)
     value:int=Field(ge=0)
 
 @verified

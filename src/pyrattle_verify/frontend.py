@@ -664,6 +664,12 @@ class Lowerer:
                     result.extend(self.finite_loop(stmt))
                 case ast.While():
                     result.append(self.loop(stmt))
+                case ast.Return(
+                    value=ast.Call(
+                        func=ast.Name(id="$abort"), args=[], keywords=[]
+                    )
+                ):
+                    result.append(ir.Abort(line))
                 case ast.Return(value=ast.IfExp(test=test, body=yes, orelse=no)):
                     # Preserve lazy evaluation, including checked calls in either arm.
                     result.append(

@@ -83,17 +83,20 @@ class Boundary:
             self.encode(slot, item, namespace)
         return key in self.slots
 
+    @property
+    def uses_decimal(self) -> bool:
+        from .decimal import Fixed
+
+        return self.decimal_context or any(
+            isinstance(m, Fixed) for m in self.slots.values()
+        )
+
     def context(self):
         from contextlib import nullcontext
 
-        from .decimal import Fixed, exact_context
+        from .decimal import exact_context
 
-        return (
-            exact_context()
-            if self.decimal_context
-            or any(isinstance(m, Fixed) for m in self.slots.values())
-            else nullcontext()
-        )
+        return exact_context() if self.uses_decimal else nullcontext()
 
 
 def project(

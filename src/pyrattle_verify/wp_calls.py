@@ -126,6 +126,7 @@ class Direct:
     theorem: str
     premises: list[str]
     result: str = "ℤ"
+    inner_result: str = "ℤ"
 
     @staticmethod
     def actuals(call, env, refs, heap):
@@ -172,6 +173,11 @@ class Direct:
             tactic = "omega (linear,division)"
         elif not self.fn.info.model_wp:
             tactic = "omega linear"
+        if self.fn.info.ports:
+            return Program(
+                f"(pcall ({self.inner_result}) {actual} {premise} (λ {var}. {self.prop} {inputs} (some {var})) (done none) (λ {var}. {child.term}))",
+                f"({evidence(len(pre), tactic)}, (λ req {var} eq{var}. coe 0 1 (i. {self.prop} {inputs} (eq{var} i)) ({self.theorem} {inputs} {laws} {evidence_args})), (λ aborted{var}. refl), (λ {var} facts{var}. {child.proof}))",
+            )
         return Program(
             f"(call ({self.result}) {actual} {premise} ({self.prop} {inputs}) (λ {var}. {child.term}))",
             f"({evidence(len(pre), tactic)}, (λ req. {self.theorem} {inputs} {laws} {evidence_args}), (λ {var} facts{var}. {child.proof}))",

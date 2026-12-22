@@ -52,10 +52,10 @@ def explicit_cleanup(db: Session, amount: int) -> int:
     try:
         if amount <= 0:
             raise Cancelled("invalid amount")
-        db.commit()
     except Cancelled:
         db.rollback()
         return 0
+    db.commit()
     return 1
 
 
@@ -67,12 +67,9 @@ def explicit_cleanup(db: Session, amount: int) -> int:
     )
 )
 def managed_cleanup(db: Session, amount: int) -> int:
-    try:
-        with db.transaction():
-            if amount <= 0:
-                raise Cancelled("invalid amount")
-    except Cancelled:
-        return 0
+    with db.transaction():
+        if amount <= 0:
+            raise Cancelled("invalid amount")
     return 1
 
 

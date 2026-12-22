@@ -20,9 +20,10 @@ Use new filenames for both outputs. Keep the receipt in a trusted build or revie
 ```sh
 pyrattle check my-check/checkout.py --wp-only --emit verified.antt --manifest receipt.json --json
 pyrattle replay --manifest receipt.json --source my-check/checkout.py --json
+pyrattle replay --manifest receipt.json --source my-check/checkout.py --regenerate --json
 ```
 
-Require `source_checked` as well as `kernel_checked`. A digest mismatch means the input bytes, sibling set or certificate changed. Investigate the diff before generating a new receipt. See the [examples](../../examples/README.md) for byte predicates and row updates.
+Require `source_bytes_checked` (`source_checked`) as well as `kernel_checked`. Plain kernel-only replay reports `statement_checked: false`; pass `--regenerate` to re-emit the certificate from source and verify statement equality (`statement_checked: true`). A digest or statement mismatch means the input bytes, sibling set or certificate changed. Investigate the diff before generating a new receipt. See the [examples](../../examples/README.md) for byte predicates and row updates.
 
 ## Optional deployment in 0.1.7
 
@@ -42,7 +43,7 @@ uv run pyrattle audit examples/pricing.py --json --z3 off
 
 The example audit intentionally finds a weak specification. Use `[tool.pyrattle]` with `include` and `strict = true` to cover every selected file. Review exclusions, unmarked files and module counts. Without explicit selection, discovery may miss a file. A file-level result cannot certify a whole directory.
 
-For typed exceptions, declare the protocol cleanup hooks and prove both the closed state and the effect that distinguishes commit from rollback. For a union, check both variants, including the failure value. For symbolic maps, guard subscript access with membership and preserve entry snapshots. See [cleanup](references/frameworks.md#checked-cleanup) and [structured inputs](references/patterns.md#records-and-symbolic-keys).
+For typed exceptions, keep `Protocol` calls and `with` contexts outside `try`/`except` (place `commit` after `try`/`except`, or let `raise` inside top-level `with` trigger `rollback` and propagate). Declare `model_config = ConfigDict(frozen=True)` on Pydantic `BaseModel` schemas. For a union, check both variants, including the failure value. For symbolic maps, guard subscript access with membership and preserve entry snapshots. Inspect `protocol_laws` and `assumptions` (including the `Decimal` precision >= 18 and adapter frame requirements in CI-only mode). See [cleanup](references/frameworks.md#checked-cleanup) and [structured inputs](references/patterns.md#records-and-symbolic-keys).
 
 ## Decide what to change
 

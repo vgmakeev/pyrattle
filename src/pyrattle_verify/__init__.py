@@ -379,6 +379,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                 raise VerificationError(f"Verified dependency {name} was replaced")
         bound = sig.bind(*args, **kwargs)
         mutable: dict[int, str] = {}
+        watched: list[tuple[str, Any]] = []
         for key, value in bound.arguments.items():
             domain = parameters[key]
             if domain in info.nested or domain == "sum" or key in info.views:
@@ -403,7 +404,9 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             if key in info.ports:
                 from .protocols import Adapter
 
-                bound.arguments[key] = Adapter(value, info.ports[key], namespace)
+                bound.arguments[key] = Adapter(
+                    value, info.ports[key], namespace, watched=watched
+                )
                 continue
             if key in info.maps or domain in {"list[int]", "dict[str, int]"}:
                 if id(value) in mutable:
@@ -411,6 +414,7 @@ def verified[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                         f"{key} and {mutable[id(value)]} must be distinct mutable arguments"
                     )
                 mutable[id(value)] = key
+                watched.append((key, value))
             if key in info.maps:
                 from .functional import guard
 
